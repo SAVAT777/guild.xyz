@@ -1,36 +1,54 @@
-import { BigNumber } from "@ethersproject/bignumber"
-import { Contract } from "@ethersproject/contracts"
-import { JsonRpcProvider } from "@ethersproject/providers"
-import { useWeb3React } from "@web3-react/core"
-import { Chains, RPC } from "connectors"
-import useSWRImmutable from "swr/immutable"
-import { GUILD_PIN_CONTRACT, NULL_ADDRESS } from "utils/guildCheckout/constants"
+import { consts } from "@guildxyz/types"
+import useGuild from "components/[guild]/hooks/useGuild"
+import guildPinAbi from "static/abis/guildPin"
+import useSWR from "swr"
+import { isGuildPinSupportedChain } from "utils/guildCheckout/utils"
+import { type Chain as ViemChain, createPublicClient } from "viem"
+import { wagmiConfig } from "wagmiConfig"
+import { type Chain, Chains } from "wagmiConfig/chains"
 
-const fetchFee = async ([_, chain]): Promise<BigNumber> => {
-  if (!GUILD_PIN_CONTRACT[chain]) return undefined
+/**
+ * For some reason, `useReadContract` didn't work on Ontology EVM, so we use the
+ * simple `publicClient.readContract` action instead
+ */
+const fetchFee = (chain: Chain) => {
+  if (!isGuildPinSupportedChain(chain)) throw new Error("Unsupported chain")
 
-  const provider = new JsonRpcProvider(RPC[chain].rpcUrls[0])
-  const contract = new Contract(
-    GUILD_PIN_CONTRACT[chain].address,
-    GUILD_PIN_CONTRACT[chain].abi,
-    provider
-  )
+  const publicClient = createPublicClient({
+    chain: wagmiConfig.chains.find((c) => Chains[c.id] === chain) as ViemChain,
+    transport: wagmiConfig._internal.transports[Chains[chain]],
+  })
 
-  return contract.fee(NULL_ADDRESS)
+  return publicClient.readContract({
+    abi: guildPinAbi,
+    address: consts.PinContractAddresses[chain],
+    functionName: "fee",
+  })
 }
 
 const useGuildPinFee = (): {
-  guildPinFee: BigNumber
+  guildPinFee: bigint
   isGuildPinFeeLoading: boolean
-  guildPinFeeError: any
+  guildPinFeeError: Error
 } => {
-  const { chainId } = useWeb3React()
+  const { guildPin } = useGuild()
 
   const {
     data: guildPinFee,
-    isValidating: isGuildPinFeeLoading,
+    isLoading: isGuildPinFeeLoading,
     error: guildPinFeeError,
-  } = useSWRImmutable(["guildPinFee", Chains[chainId]], fetchFee)
+  } = useSWR(["fee", guildPin?.chain], ([_, c]) => fetchFee(c as Chain))
+
+  // const {
+  //   data,
+  //   isLoading: isGuildPinFeeLoading,
+  //   error: guildPinFeeError,
+  // } = useReadContract({
+  //   abi: guildPinAbi,
+  //   address: consts.PinContractAddresses[guildPin.chain],
+  //   functionName: "fee",
+  //   chainId: Chains[guildPin.chain],
+  // })
 
   return {
     guildPinFee,

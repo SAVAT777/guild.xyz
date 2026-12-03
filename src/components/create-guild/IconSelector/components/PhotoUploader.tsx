@@ -1,63 +1,19 @@
-import { FormControl, FormLabel, HStack, Progress } from "@chakra-ui/react"
+import { FormControl, FormLabel, HStack } from "@chakra-ui/react"
+import { File } from "@phosphor-icons/react"
 import Button from "components/common/Button"
 import FormErrorMessage from "components/common/FormErrorMessage"
 import GuildLogo from "components/common/GuildLogo"
-import useDropzone from "hooks/useDropzone"
+import useDropzone, { ERROR_MESSAGES } from "hooks/useDropzone"
 import { Uploader } from "hooks/usePinata/usePinata"
-import { File } from "phosphor-react"
-import { useState } from "react"
-import { FileError } from "react-dropzone"
 import { useFormContext, useWatch } from "react-hook-form"
+import { getWidthAndHeightFromFile, imageDimensionsValidator } from "../utils"
 
 type Props = {
   uploader: Uploader
-  closeModal: () => void
+  closeModal?: () => void
   minW?: number
   minH?: number
-}
-
-type FileWithWidthandHeight = File & { width: number; height: number }
-
-const errorMessages = {
-  "file-too-large": "This image is too large, maximum allowed file size is 5MB",
-}
-
-const getWidthAndHeightFromFile = (
-  file: File
-): Promise<{ width: number; height: number }> =>
-  new Promise((resolve) => {
-    const dataURL = URL.createObjectURL(file)
-    const img = new Image()
-    img.onload = () => {
-      const { width, height } = img
-      URL.revokeObjectURL(dataURL)
-      resolve({
-        width,
-        height,
-      })
-    }
-    img.src = dataURL
-  })
-
-const imageDimensionsValidator = (
-  file: FileWithWidthandHeight,
-  minW: number,
-  minH: number
-): FileError => {
-  if (typeof file.width !== "number" && typeof file.height !== "number") return null
-
-  if (file.width < minW || file.height < minH)
-    return {
-      code: "dimension-too-small",
-      message: getDimensionErrorMessage(minW, minH),
-    }
-
-  return null
-}
-
-const getDimensionErrorMessage = (minW?: number, minH?: number): string => {
-  if (minW && minH) return `Image should be at lest ${minW}x${minH}px`
-  return `Image ${minW ? "width" : "height"} should be at least ${minW || minH}px`
+  onGeneratedBlobChange?: (objectURL: string) => void
 }
 
 const PhotoUploader = ({
@@ -65,11 +21,10 @@ const PhotoUploader = ({
   closeModal,
   minW,
   minH,
+  onGeneratedBlobChange,
 }: Props): JSX.Element => {
   const { setValue } = useFormContext()
   const imageUrl = useWatch({ name: "imageUrl" })
-
-  const [progress, setProgress] = useState<number>(0)
 
   const { isDragActive, fileRejections, getRootProps, getInputProps } = useDropzone({
     multiple: false,
@@ -85,7 +40,7 @@ const PhotoUploader = ({
 
       for (const file of filesFromEvent) {
         filePromises.push(
-          new Promise(async (resolve) => {
+          new Promise<File>(async (resolve) => {
             if (file.type.includes("svg")) {
               resolve(file)
             } else {
@@ -102,17 +57,14 @@ const PhotoUploader = ({
       return files
     },
     validator: (file) =>
-      (minW || minH) &&
-      imageDimensionsValidator(
-        file as unknown as FileWithWidthandHeight,
-        minW,
-        minH
-      ),
+      minW || minH ? imageDimensionsValidator(file, minW ?? 0, minH ?? 0) : null,
     onDrop: (accepted) => {
       if (accepted.length > 0) {
-        setValue("imageUrl", URL.createObjectURL(accepted[0]))
-        closeModal()
-        onUpload({ data: [accepted[0]], onProgress: setProgress })
+        const generatedBlob = URL.createObjectURL(accepted[0])
+        onGeneratedBlobChange?.(generatedBlob)
+        setValue("imageUrl", generatedBlob)
+        closeModal?.()
+        onUpload({ data: [accepted[0]] })
       }
     },
   })
@@ -127,29 +79,21 @@ const PhotoUploader = ({
           size={"48px"}
           bgColor="gray.100"
         />
-
-        {isUploading ? (
-          <Progress
-            mt={3}
-            w="full"
-            isIndeterminate={progress === 0}
-            value={progress * 100}
-          />
-        ) : (
-          <Button
-            {...getRootProps()}
-            as="label"
-            variant="outline"
-            leftIcon={<File />}
-            fontWeight="medium"
-          >
-            <input {...getInputProps()} hidden />
-            {isDragActive ? "Drop the file here" : "Choose image"}
-          </Button>
-        )}
+        <Button
+          {...getRootProps()}
+          as="label"
+          variant="outline"
+          leftIcon={<File />}
+          fontWeight="medium"
+          isLoading={isUploading}
+          cursor="pointer"
+        >
+          <input {...getInputProps()} hidden />
+          {isDragActive ? "Drop the file here" : "Choose image"}
+        </Button>
       </HStack>
       <FormErrorMessage>
-        {errorMessages[fileRejections?.[0]?.errors?.[0]?.code] ??
+        {ERROR_MESSAGES[fileRejections?.[0]?.errors?.[0]?.code] ??
           fileRejections?.[0]?.errors?.[0]?.message}
       </FormErrorMessage>
     </FormControl>

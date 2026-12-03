@@ -1,33 +1,33 @@
-import { useDisclosure } from "@chakra-ui/react"
+import { useDisclosure } from "@/hooks/useDisclosure"
+import useMembership from "components/explorer/hooks/useMembership"
 import useClearUrlQuery from "hooks/useClearUrlQuery"
-import { createContext, PropsWithChildren, useContext, useEffect } from "react"
-import useIsMember from "../hooks/useIsMember"
-import JoinModal from "./JoinModal"
+import { PropsWithChildren, createContext, useContext, useEffect } from "react"
+import { JoinModal } from "./JoinModal"
 
-const JoinModalContext = createContext<() => void>(null)
+const JoinModalContext = createContext<() => void>(() => {})
 
-const JoinModalProvider = ({ children }: PropsWithChildren<any>): JSX.Element => {
+const JoinModalProvider = ({ children }: PropsWithChildren): JSX.Element => {
   const query = useClearUrlQuery()
   const { isOpen, onOpen, onClose } = useDisclosure()
-  const isMember = useIsMember()
+  const { isMember } = useMembership()
 
   useEffect(() => {
     if (typeof query.join === "string") onOpen()
-  }, [query.join])
+  }, [query.join, onOpen])
 
+  // when you're not connected yet but is already a member and use the modal to connect
   useEffect(() => {
     if (isMember) onClose()
-  }, [isMember])
+  }, [isMember, onClose])
 
   return (
     <JoinModalContext.Provider value={onOpen}>
       {children}
-      <JoinModal {...{ isOpen, onClose }} />
+      <JoinModal isOpen={isOpen} onClose={onClose} />
     </JoinModalContext.Provider>
   )
 }
 
 const useOpenJoinModal = () => useContext(JoinModalContext)
 
-export default JoinModalProvider
-export { useOpenJoinModal }
+export { JoinModalProvider, useOpenJoinModal }

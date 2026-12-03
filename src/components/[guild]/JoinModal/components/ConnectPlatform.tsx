@@ -1,23 +1,35 @@
-import { Icon } from "@chakra-ui/react"
-import { useWeb3React } from "@web3-react/core"
+import { PLATFORM_COLORS } from "@/components/Account/components/AccountModal/components/SocialAccount"
+import { useWeb3ConnectionManager } from "@/components/Web3ConnectionManager/hooks/useWeb3ConnectionManager"
+import usePlatformsToReconnect from "components/[guild]/hooks/usePlatformsToReconnect"
 import useUser from "components/[guild]/hooks/useUser"
-import Script from "next/script"
-import platforms from "platforms/platforms"
 import { useEffect } from "react"
 import { useFormContext } from "react-hook-form"
+import rewards from "rewards"
 import { PlatformName } from "types"
-import useConnectPlatform from "../hooks/useConnectPlatform"
-import ConnectAccount from "./ConnectAccount"
+import { useConnectPlatform } from "../hooks/useConnectPlatform"
+import { useMembershipUpdate } from "../hooks/useMembershipUpdate"
+import { JoinStep } from "./JoinStep"
 
 type Props = {
   platform: PlatformName
 }
 
 const ConnectPlatform = ({ platform }: Props) => {
-  const { isActive } = useWeb3React()
+  const { isWeb3Connected } = useWeb3ConnectionManager()
   const { platformUsers, isLoading: isLoadingUser } = useUser()
-  const { onConnect, isLoading, loadingText, authData, response } =
-    useConnectPlatform(platform)
+
+  const platformsToReconnect = usePlatformsToReconnect()
+  const isReconnect = platformsToReconnect.includes(platform)
+
+  // we have the reconnect data from the membership endoint, so we have to mutate that on reconnect success
+  const { triggerMembershipUpdate } = useMembershipUpdate()
+  const onSuccess = () => isReconnect && triggerMembershipUpdate()
+
+  const { onConnect, isLoading, loadingText } = useConnectPlatform(
+    platform,
+    onSuccess,
+    isReconnect
+  )
 
   const platformFromDb = platformUsers?.find(
     (platformAccount) => platformAccount.platformName === platform
@@ -26,37 +38,42 @@ const ConnectPlatform = ({ platform }: Props) => {
   const { setValue } = useFormContext()
 
   useEffect(() => {
-    if (!isActive && authData) setValue(`platforms.${platform}`, { authData })
-  }, [isActive, authData])
-
-  useEffect(() => {
     if (platformFromDb?.platformUserId) setValue(`platforms.${platform}`, null)
-  }, [platformFromDb])
+  }, [platformFromDb, platform, setValue])
+
+  const accountName = `${rewards[platform].name}${
+    platform === "TWITTER_V1" ? " (v1)" : ""
+  }`
+
+  const isDisabled = !isWeb3Connected
+  const isConnected = !!platformFromDb
+  const buttonLabel =
+    platformFromDb?.platformUserData?.username ?? platformFromDb?.platformUserId
+
+  const Icon = rewards[platform].icon
 
   return (
-    <ConnectAccount
-      account={platforms[platform].name}
-      icon={<Icon as={platforms[platform].icon} />}
-      colorScheme={platforms[platform].colorScheme as string}
-      isConnected={
-        (platformFromDb?.platformUserData?.username ??
-          platformFromDb?.platformUserId) ||
-        response?.platformUserId ||
-        (authData && "hidden")
+    <JoinStep
+      isDone={!isReconnect && isConnected}
+      title={
+        isReconnect
+          ? `Reconnect ${accountName}`
+          : isConnected
+            ? `${accountName} connected`
+            : `Connect ${accountName}`
       }
-      isLoading={isLoading || (!platformUsers && isLoadingUser)}
-      onClick={onConnect}
-      {...{ loadingText }}
-      isDisabled={platform === "TWITTER" && !isActive && "Connect wallet first"}
-    >
-      {platform === "TELEGRAM" && (
-        <Script
-          strategy="lazyOnload"
-          src="https://telegram.org/js/telegram-widget.js?19"
-        />
-      )}
-    </ConnectAccount>
+      disabledText="Connect wallet first"
+      buttonProps={{
+        leftIcon: Icon ? <Icon weight="bold" /> : undefined,
+        disabled: isDisabled,
+        isLoading: isLoading || (!platformUsers && isLoadingUser),
+        loadingText,
+        onClick: onConnect,
+        className: PLATFORM_COLORS[platform],
+        children: isReconnect ? "Reconnect" : isConnected ? buttonLabel : "Connect",
+      }}
+    />
   )
 }
 
-export default ConnectPlatform
+export { ConnectPlatform }

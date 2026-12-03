@@ -4,99 +4,84 @@ import {
   FormErrorMessage,
   FormLabel,
   Tag,
-  usePrevious,
+  useColorMode,
 } from "@chakra-ui/react"
-import { useWeb3React } from "@web3-react/core"
+import { HStack, Icon, forwardRef } from "@chakra-ui/react"
+import { Warning } from "@phosphor-icons/react"
+import {
+  CreatableSelect,
+  GroupBase,
+  MultiValueGenericProps,
+  Props,
+  chakraComponents,
+} from "chakra-react-select"
 import useGuild from "components/[guild]/hooks/useGuild"
 import useGuildPermission from "components/[guild]/hooks/useGuildPermission"
 import useUser from "components/[guild]/hooks/useUser"
+import CopyableAddress from "components/common/CopyableAddress"
 import GuildAvatar from "components/common/GuildAvatar"
-import useUniqueMembers from "hooks/useUniqueMembers"
+import StyledSelect from "components/common/StyledSelect"
+import CustomMenuList from "components/common/StyledSelect/components/CustomMenuList"
 import { useMemo } from "react"
-import { useController, useFormContext } from "react-hook-form"
-import useSWR from "swr"
-import { SelectOption } from "types"
+import { PropsWithChildren, useEffect } from "react"
+import { useController, useFormContext, useWatch } from "react-hook-form"
+import { FUEL_ADDRESS_REGEX, SelectOption } from "types"
+import { ADDRESS_REGEX } from "utils/guildCheckout/constants"
 import shortenHex from "utils/shortenHex"
-import TransferOwnership from "../TransferOwnership"
-import AdminSelect from "./components/AdminSelect"
+import { useEnsAddress } from "wagmi"
+import { mainnet } from "wagmi/chains"
+import TransferOwnership from "../TransferOwnership/TransferOwnership"
 
-const ADDRESS_REGEX = /^0x[a-f0-9]{40}$/i
+export const isValidAddress = (address: string) =>
+  ADDRESS_REGEX.test(address) || FUEL_ADDRESS_REGEX.test(address)
 
 const validateAdmins = (admins: string[]) =>
-  admins.every((admin) => ADDRESS_REGEX.test(admin.trim())) ||
+  (typeof admins?.[0] === "string"
+    ? admins.every((admin) => isValidAddress(admin.trim()))
+    : admins.every((addr: any) => isValidAddress(addr?.address.trim()))) ||
   "Every admin should be a valid address"
-
-const fetchMemberOptions = ([_, members, provider]) =>
-  Promise.all(
-    members.map(async (member) => ({
-      label:
-        (await provider.lookupAddress(member).catch(() => shortenHex(member))) ||
-        shortenHex(member),
-      value: member,
-      img: <GuildAvatar address={member} size={4} mr="2" />,
-    }))
-  ).catch(() => [])
 
 const Admins = () => {
   const { isSuperAdmin } = useUser()
   const { formState } = useFormContext()
-  const { roles, admins: guildAdmins } = useGuild()
+  const { admins: guildAdmins } = useGuild()
   const { isOwner } = useGuildPermission()
   const ownerAddress = useMemo(
     () => guildAdmins?.find((admin) => admin.isOwner)?.address,
     [guildAdmins]
   )
-  const { provider } = useWeb3React()
-  const members = useUniqueMembers(roles)
 
   const {
     field: { onChange, ref, value: admins, onBlur },
-  } = useController({ name: "admins", rules: { validate: validateAdmins } })
-
-  const { data: options } = useSWR(
-    !!members && !!admins && !!ownerAddress ? ["options", members, provider] : null,
-    fetchMemberOptions
-  )
-
-  const memberOptions = useMemo(
-    () => options?.filter((option) => !admins?.includes(option.value)),
-    [options, admins]
-  )
+  } = useController({
+    name: "admins",
+    rules: { validate: validateAdmins },
+  })
 
   const adminOptions = useMemo(() => {
-    if (!options) return undefined
+    if (!admins) return []
 
     const ownerOption = {
-      ...(options.find((o) => o.value === ownerAddress) ?? {
-        value: ownerAddress,
-        label: ADDRESS_REGEX.test(ownerAddress)
-          ? shortenHex(ownerAddress)
-          : ownerAddress,
-        img: <GuildAvatar address={ownerAddress} size={4} mr="2" />,
-      }),
+      value: ownerAddress,
+      label: isValidAddress(ownerAddress) ? shortenHex(ownerAddress) : ownerAddress,
+      img: <GuildAvatar address={ownerAddress} size={4} mr="2" />,
       isFixed: true,
     }
 
-    return [ownerOption].concat(
-      admins
-        ?.filter((admin: string) => admin !== ownerAddress)
-        ?.map((admin: string) => {
-          const option = options.find((o) => o.value === admin)
+    const restAdminOptions = admins
+      .filter((admin) => admin.address !== ownerAddress)
+      .map((admin) => ({
+        value: admin.address,
+        label: isValidAddress(ownerAddress)
+          ? shortenHex(admin.address)
+          : admin.address,
+        img: <GuildAvatar address={admin.address} size={4} mr="2" />,
+      }))
 
-          return {
-            ...(option ?? {
-              value: admin,
-              label: ADDRESS_REGEX.test(ownerAddress) ? shortenHex(admin) : admin,
-              img: <GuildAvatar address={admin} size={4} mr="2" />,
-            }),
-          }
-        })
-    )
-  }, [options, admins, ownerAddress])
+    return [ownerOption].concat(restAdminOptions)
+  }, [admins, ownerAddress])
 
-  const prevMemberOptions = usePrevious(memberOptions)
-
-  const isLoading = !guildAdmins || !options || !adminOptions || !memberOptions
+  const isLoading = !guildAdmins || !adminOptions
 
   return (
     <>
@@ -108,11 +93,11 @@ const Admins = () => {
               <Tag>only editable by the Guild owner</Tag>
             )}
           </FormLabel>
-          {isOwner ? <TransferOwnership /> : null}
+          {isOwner || isSuperAdmin ? <TransferOwnership /> : null}
         </Flex>
 
         <AdminSelect
-          placeholder={!isLoading && "Add address or search members"}
+          placeholder={!isLoading && "Paste address"}
           name="admins"
           ref={(el) => {
             ref(el)
@@ -124,20 +109,24 @@ const Admins = () => {
                   ?.trim()
                   ?.toLowerCase()
 
-                if (!ADDRESS_REGEX.test(pastedData)) return
+                if (!isValidAddress(pastedData)) return
                 event.preventDefault()
-                if (admins.includes(pastedData)) return
-                onChange([...admins, pastedData])
+                if (admins.some(({ address }) => address === pastedData)) return
+                onChange([...admins, { address: pastedData }])
                 el.inputRef.focus()
               })
             }, 100)
           }}
           value={adminOptions}
+          options={adminOptions}
           isMulti
-          options={memberOptions ?? prevMemberOptions}
           onBlur={onBlur}
           onChange={(selectedOption: SelectOption[]) => {
-            onChange(selectedOption?.map((option) => option.value.toLowerCase()))
+            onChange(
+              selectedOption?.map((option) => ({
+                address: option.value.toLowerCase(),
+              }))
+            )
           }}
           isLoading={isLoading}
           isClearable={false}
@@ -152,5 +141,100 @@ const Admins = () => {
     </>
   )
 }
+
+const CustomMultiValueContainer = (props) => {
+  const { colorMode } = useColorMode()
+
+  return (
+    <chakraComponents.MultiValueContainer
+      {...props}
+      sx={{
+        ...props.sx,
+        bgColor: colorMode === "dark" && props.data.isFixed ? "gray.500" : undefined,
+      }}
+    />
+  )
+}
+
+type PropsHelper = MultiValueGenericProps<unknown, boolean, GroupBase<unknown>>
+const CustomMultiValueLabel = (props: PropsWithChildren<PropsHelper>) => {
+  const domain = isValidAddress(props.data.value) ? undefined : props.data.value
+  const { data: resolvedAddress } = useEnsAddress({
+    name: domain,
+    chainId: mainnet.id,
+  })
+
+  const { setError, setValue, control, trigger } = useFormContext()
+  const admins = useWatch({ control: control, name: "admins" })
+
+  useEffect(() => {
+    if (
+      domain &&
+      resolvedAddress &&
+      !admins.includes(resolvedAddress.toLowerCase())
+    ) {
+      setValue(
+        "admins",
+        admins.map((admin) =>
+          admin.address === domain ? { address: resolvedAddress } : admin
+        )
+      )
+
+      trigger("admins")
+    }
+
+    if (resolvedAddress === null) {
+      setError("admins", {
+        message: "Resolving address failed",
+      })
+    }
+  }, [domain, resolvedAddress, admins, setValue, trigger, setError])
+
+  return (
+    <chakraComponents.MultiValueLabel {...props}>
+      <HStack gap="0">
+        {resolvedAddress === null ||
+        admins.includes(resolvedAddress?.toLowerCase()) ? (
+          <Icon as={Warning} mr={1} color="red.300" boxSize={4} weight="bold" />
+        ) : (
+          props.data.img
+        )}
+        <CopyableAddress
+          address={props.data.value}
+          domain={domain ?? resolvedAddress}
+          size="sm"
+        />
+      </HStack>
+    </chakraComponents.MultiValueLabel>
+  )
+}
+
+const AdminSelect = forwardRef((props: Props, ref) => (
+  <StyledSelect
+    as={CreatableSelect}
+    size="lg"
+    components={{
+      MultiValueContainer: CustomMultiValueContainer,
+      MultiValueLabel: CustomMultiValueLabel,
+      Input: (inputProps) => (
+        <chakraComponents.Input {...inputProps} placeholder="Paste address" />
+      ),
+      DropdownIndicator: () => null,
+      MenuList: (props) => <CustomMenuList {...props} noResultText="No members" />,
+    }}
+    openMenuOnClick={false}
+    ref={ref}
+    {...props}
+    chakraStyles={{
+      valueContainer: (base) => ({ ...base, py: 2, px: 3 }),
+      multiValue: (base) => ({ ...base, minH: "7" }),
+      input: (provided) => ({
+        ...provided,
+        pl: 1,
+        minWidth: "14ch",
+      }),
+    }}
+  />
+))
 
 export default Admins

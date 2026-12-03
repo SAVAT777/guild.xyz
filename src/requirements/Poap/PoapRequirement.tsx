@@ -1,9 +1,10 @@
-import { Link } from "@chakra-ui/react"
-import DataBlock from "components/[guild]/Requirements/components/DataBlock"
-import Requirement, {
+import { Anchor } from "@/components/ui/Anchor"
+import {
+  Requirement,
   RequirementProps,
 } from "components/[guild]/Requirements/components/Requirement"
 import { useRequirementContext } from "components/[guild]/Requirements/components/RequirementContext"
+import { DataBlock } from "components/common/DataBlock"
 import { usePoap } from "./hooks/usePoaps"
 
 const PoapRequirement = (props: RequirementProps) => {
@@ -13,7 +14,7 @@ const PoapRequirement = (props: RequirementProps) => {
 
   return (
     <Requirement image={poap?.image_url} isImageLoading={isLoading} {...props}>
-      {"Own the "}
+      <span>{"Own the "}</span>
       {!poap || isLoading || error ? (
         <DataBlock
           isLoading={isLoading}
@@ -22,17 +23,16 @@ const PoapRequirement = (props: RequirementProps) => {
           {requirement.data.id}
         </DataBlock>
       ) : (
-        <Link
+        <Anchor
           href={`https://poap.gallery/event/${poap.id}`}
-          isExternal
-          display="inline"
-          colorScheme="blue"
-          fontWeight="medium"
+          variant="highlighted"
+          showExternal
+          target="_blank"
         >
           {poap.name}
-        </Link>
+        </Anchor>
       )}
-      {" POAP"}
+      <span>{" POAP"}</span>
     </Requirement>
   )
 }

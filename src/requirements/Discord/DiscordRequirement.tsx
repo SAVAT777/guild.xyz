@@ -1,51 +1,50 @@
-import { Icon } from "@chakra-ui/react"
-import useGuild from "components/[guild]/hooks/useGuild"
+import { DiscordLogo } from "@phosphor-icons/react/dist/ssr"
 import ConnectRequirementPlatformButton from "components/[guild]/Requirements/components/ConnectRequirementPlatformButton"
-import DataBlock from "components/[guild]/Requirements/components/DataBlock"
-import DataBlockWithDate from "components/[guild]/Requirements/components/DataBlockWithDate"
-import Requirement, {
+import { DataBlockWithDate } from "components/[guild]/Requirements/components/DataBlockWithDate"
+import {
+  Requirement,
   RequirementProps,
 } from "components/[guild]/Requirements/components/Requirement"
 import { useRequirementContext } from "components/[guild]/Requirements/components/RequirementContext"
+import { DataBlock } from "components/common/DataBlock"
 import useServerData from "hooks/useServerData"
-import { DiscordLogo } from "phosphor-react"
 import formatRelativeTimeFromNow from "utils/formatRelativeTimeFromNow"
 
 const DiscordRequirement = (props: RequirementProps) => {
   const requirement = useRequirementContext()
 
-  const { guildPlatforms } = useGuild()
-  const {
-    data: { serverName, serverIcon, roles, isAdmin },
-  } = useServerData(requirement.data.serverId)
-
-  const renderedServerIcon = guildPlatforms?.find(
-    (p) => p.platformGuildId === requirement.data.serverId
+  // TODO for later: I think we don't even need to call this hook here, serverName/roleName should be always set I think (see DiscordForm for more details)
+  const { data: serverData } = useServerData(
+    !requirement.data?.serverName ? requirement.data?.serverId : null
   )
-    ? null
-    : serverIcon || null
+  const { serverName, serverIcon, roles, isAdmin } = serverData ?? {}
+
+  const displayedServerName =
+    serverName || requirement.data?.serverName || requirement.data?.serverId
+
+  const role =
+    typeof isAdmin === "boolean"
+      ? roles?.find(({ id }) => id === requirement.data?.roleId)
+      : undefined
+  const displayedRoleName =
+    role?.name || requirement.data?.roleName || requirement.data?.roleId
 
   return (
     <Requirement
-      image={renderedServerIcon ?? <Icon as={DiscordLogo} boxSize={6} />}
+      image={serverIcon ?? <DiscordLogo weight="bold" className="size-6" />}
       footer={<ConnectRequirementPlatformButton />}
       {...props}
     >
       {(() => {
         switch (requirement.type) {
           case "DISCORD_ROLE":
-            const role =
-              typeof isAdmin === "boolean"
-                ? roles?.find(({ id }) => id === requirement.data.roleId)
-                : undefined
-
             return (
               <>
-                {`Have the `}
-                <DataBlock>{role?.name || requirement.data.roleName}</DataBlock>
-                {` role in the `}
-                <DataBlock>{serverName || requirement.data.serverName}</DataBlock>
-                {` server`}
+                <span>{`Have the `}</span>
+                <DataBlock>{displayedRoleName}</DataBlock>
+                <span>{` role in the `}</span>
+                <DataBlock>{displayedServerName}</DataBlock>
+                <span>{` server`}</span>
               </>
             )
 
@@ -53,26 +52,30 @@ const DiscordRequirement = (props: RequirementProps) => {
           case "DISCORD_JOIN":
             return requirement.type === "DISCORD_MEMBER_SINCE" ? (
               <>
-                {`Be member of the `}
-                <DataBlock>{serverName || requirement.data.serverName}</DataBlock>
-                {` server since at least `}
-                <DataBlockWithDate timestamp={requirement.data.memberSince} />
+                <span>{`Be a member of the `}</span>
+                <DataBlock>{displayedServerName}</DataBlock>
+                {!!requirement.data?.memberSince && (
+                  <>
+                    <span>{` server since before `}</span>
+                    <DataBlockWithDate timestamp={requirement.data.memberSince} />
+                  </>
+                )}
               </>
             ) : (
               <>
-                {`Be a Discord user since at least `}
+                <span>{`Be a Discord user since before `}</span>
                 <DataBlockWithDate timestamp={requirement.data.memberSince} />
               </>
             )
 
           case "DISCORD_JOIN_FROM_NOW":
             const formattedMemberSince = formatRelativeTimeFromNow(
-              requirement.data.memberSince
+              requirement.data?.memberSince
             )
 
             return (
               <>
-                {`Have a Discord account older than `}
+                <span>{`Have a Discord account older than `}</span>
                 <DataBlock>{formattedMemberSince}</DataBlock>
               </>
             )

@@ -11,9 +11,9 @@ import {
   Text,
   useColorModeValue,
 } from "@chakra-ui/react"
+import { IconProps } from "@phosphor-icons/react"
 import ColorCard from "components/common/ColorCard"
-import { IconProps } from "phosphor-react"
-import { forwardRef, PropsWithChildren, useState } from "react"
+import { PropsWithChildren, forwardRef, useState } from "react"
 
 type Props = {
   colorScheme: string
@@ -23,7 +23,10 @@ type Props = {
   title: JSX.Element | string
   description?: string
   disabledText?: string
+  variant?: CheckboxColorCardVariant
 } & Omit<CheckboxProps, "icon" | "colorScheme" | "title">
+
+type CheckboxColorCardVariant = "solid" | "outline"
 
 const CheckboxColorCard = forwardRef(
   (
@@ -33,19 +36,41 @@ const CheckboxColorCard = forwardRef(
       title,
       description,
       disabledText,
+      variant = "solid",
       children,
       ...rest
     }: PropsWithChildren<Props>,
     ref: any
   ) => {
-    const iconBgColor = useColorModeValue("gray.200", "gray.600")
+    const iconBgColor = useColorModeValue(
+      "blackAlpha.200",
+      variant === "outline" ? "blackAlpha.300" : "gray.600"
+    )
+    const outlineVariantBgColor = useColorModeValue("white", "gray.800")
 
     const [isChecked, setIsChecked] = useState(rest.defaultChecked)
+
+    const isDisabled = !!disabledText || rest.isDisabled
 
     return (
       <ColorCard
         color={isChecked ? `${colorScheme}.500` : "transparent"}
         transition="border-color 0.24s ease"
+        {...(variant === "solid"
+          ? {
+              borderWidth: 2,
+            }
+          : {
+              boxShadow: "none",
+              borderWidth: isChecked ? 2 : 1,
+              borderColor: isChecked ? `${colorScheme}.500` : "border",
+              bg: outlineVariantBgColor,
+              sx: {
+                "> div": {
+                  margin: isChecked ? 0 : "1px",
+                },
+              },
+            })}
       >
         <Stack spacing={0}>
           <Checkbox
@@ -56,7 +81,7 @@ const CheckboxColorCard = forwardRef(
             flexDirection="row-reverse"
             justifyContent="space-between"
             colorScheme={colorScheme}
-            isDisabled={!!disabledText}
+            isDisabled={isDisabled}
             _checked={{
               "> .chakra-checkbox__control[data-checked]": {
                 bgColor: `var(--chakra-colors-${colorScheme}-500)`,
@@ -96,7 +121,9 @@ const CheckboxColorCard = forwardRef(
           </Checkbox>
 
           <Collapse in={isChecked}>
-            <Box pt={6}>{children}</Box>
+            <Box pt={6} opacity={isDisabled ? 0.5 : 1}>
+              {children}
+            </Box>
           </Collapse>
         </Stack>
       </ColorCard>

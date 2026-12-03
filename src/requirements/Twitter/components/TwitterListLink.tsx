@@ -1,5 +1,5 @@
 import { Icon, Link } from "@chakra-ui/react"
-import { ArrowSquareOut } from "phosphor-react"
+import { ArrowSquareOut } from "@phosphor-icons/react"
 import { Requirement } from "types"
 
 type Props = {
@@ -14,7 +14,7 @@ export default function TwitterListLink({ requirement }: Props) {
       colorScheme={"blue"}
       fontWeight="medium"
     >
-      this Twitter list
+      this X list
       <Icon as={ArrowSquareOut} mx="1" />
     </Link>
   )

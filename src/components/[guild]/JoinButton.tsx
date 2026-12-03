@@ -1,57 +1,25 @@
-import {
-  Box,
-  Tooltip,
-  useBreakpointValue,
-  useColorModeValue,
-} from "@chakra-ui/react"
-import Button from "components/common/Button"
+import { StickyAction } from "@/components/StickyAction"
+import { Button } from "@/components/ui/Button"
+import { useMediaQuery } from "usehooks-ts"
 import { useOpenJoinModal } from "./JoinModal/JoinModalProvider"
-import useAccess from "./hooks/useAccess"
 
 const JoinButton = (): JSX.Element => {
   const openJoinModal = useOpenJoinModal()
-  const { hasAccess, isValidating } = useAccess()
-
-  const buttonText = useBreakpointValue({
-    base: "Join Guild",
-    md: "Join Guild to get roles",
-  })
-
-  const bg = useColorModeValue("gray.300", "gray.800")
-
-  if (hasAccess === false || isValidating)
-    return (
-      <Box bg={bg} borderRadius={"xl"}>
-        <Tooltip
-          label="You don't satisfy the requirements to any roles"
-          shouldWrapChildren
-          isDisabled={isValidating}
-        >
-          <Button
-            h="10"
-            flexShrink="0"
-            isDisabled
-            colorScheme="green"
-            isLoading={isValidating}
-            loadingText="Loading"
-          >
-            {buttonText}
-          </Button>
-        </Tooltip>
-      </Box>
-    )
+  const isMobile = useMediaQuery("(max-width: 640px)")
 
   return (
-    <Button
-      h="10"
-      flexShrink="0"
-      onClick={openJoinModal}
-      colorScheme="green"
-      color="white !important"
-    >
-      {buttonText}
-    </Button>
+    <StickyAction>
+      <Button
+        colorScheme="success"
+        {...(isMobile ? { size: "xl", variant: "subtle" } : {})}
+        className="w-full rounded-none sm:w-auto sm:rounded-2xl"
+        onClick={openJoinModal}
+        data-testid="join-button"
+      >
+        Join Guild
+      </Button>
+    </StickyAction>
   )
 }
 
-export default JoinButton
+export { JoinButton }

@@ -1,9 +1,10 @@
-import { Flex, Heading, Icon, Stack, Text } from "@chakra-ui/react"
+import { IntercomProvider } from "@/components/Providers/IntercomProvider"
+import { Flex, Heading, Icon, Stack } from "@chakra-ui/react"
+import { ChatCircle, House } from "@phosphor-icons/react"
 import Button from "components/common/Button"
-import LinkButton from "components/common/LinkButton"
 import Head from "next/head"
-import { DiscordLogo, House } from "phosphor-react"
 import NotFoundIcon from "static/avatars/58.svg"
+import { triggerChat } from "utils/intercom"
 
 const Page = ({ statusCode }): JSX.Element => (
   <>
@@ -45,45 +46,46 @@ const Page = ({ statusCode }): JSX.Element => (
           Client-side error
         </Heading>
       )}
-      <Text fontSize="lg" mb={10} fontWeight="medium">
-        {statusCode === 404
-          ? "Please contact us on our Discord server if you think you shouldn't see this page!"
-          : "Uh-oh! Something went wrong, please contact us on our Discord server if you think you shouldn't see this page!"}
-      </Text>
+
       <Stack
         direction={{ base: "column", sm: "row" }}
         spacing={{ base: 2, md: 3 }}
         w="full"
         justifyContent={"center"}
       >
-        <LinkButton
-          href="/"
+        <Button
+          as="a"
+          href="/explorer"
           leftIcon={<House />}
-          colorScheme="DISCORD"
+          colorScheme="indigo"
           iconSpacing={3}
           size="lg"
         >
           Go to home page
-        </LinkButton>
+        </Button>
         <Button
-          as="a"
-          href="https://discord.gg/guildxyz"
-          target="_blank"
-          leftIcon={<DiscordLogo />}
+          leftIcon={<ChatCircle />}
           colorScheme="solid-gray"
           iconSpacing={3}
           size="lg"
+          onClick={triggerChat}
         >
-          Go to Discord
+          Contact support
         </Button>
       </Stack>
     </Flex>
   </>
 )
 
-Page.getInitialProps = ({ res, err }) => {
+const PageWrapper = (props) => (
+  <IntercomProvider>
+    <Page {...props} />
+  </IntercomProvider>
+)
+
+PageWrapper.getInitialProps = ({ res, err }) => {
   const statusCode = res ? res.statusCode : err ? err.statusCode : 404
   return { statusCode }
 }
 
-export default Page
+export default PageWrapper

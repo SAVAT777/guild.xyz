@@ -1,9 +1,8 @@
 import {
   Box,
   Collapse,
-  Flex,
-  Heading,
   HStack,
+  Heading,
   Icon,
   Tag,
   Text,
@@ -28,13 +27,14 @@ const RadioOption = (props) => {
     isChecked,
     children,
     tooltipLabel,
+    leftComponent,
   } = props
 
   const { colorMode } = useColorMode()
 
   if (disabled)
     return (
-      <Tooltip label={tooltipLabel}>
+      <Tooltip label={tooltipLabel} hasArrow>
         <Button
           as="fieldset"
           w="full"
@@ -49,8 +49,8 @@ const RadioOption = (props) => {
           _active={{ bg: null }}
           isDisabled
         >
-          <Flex as="label" py="4" px="5" alignItems="center">
-            {props?.RightComponent && <props.RightComponent />}
+          <HStack as="label" py="4" px="5" alignItems="center" spacing={4}>
+            {leftComponent}
             <Box whiteSpace="break-spaces" w="full">
               <Heading size="sm">
                 {title}
@@ -67,7 +67,7 @@ const RadioOption = (props) => {
               )}
             </Box>
             {icon && <Icon as={icon} width="1.2em" height="1.2em" ml="6" />}
-          </Flex>
+          </HStack>
         </Button>
       </Tooltip>
     )
@@ -97,14 +97,14 @@ const RadioOption = (props) => {
         bg: isChecked
           ? null
           : colorMode === "light"
-          ? "blackAlpha.50"
-          : "whiteAlpha.100",
+            ? "blackAlpha.50"
+            : "whiteAlpha.100",
       }}
       _active={{ bg: null }}
     >
       <HStack as="label" py="4" px="5" cursor="pointer" spacing={4}>
         <input {...input} />
-        {props?.RightComponent && <props.RightComponent />}
+        {leftComponent}
         <Box w="full" ml="0 !important">
           <Heading size="sm">{title}</Heading>
           {description && (

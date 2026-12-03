@@ -1,7 +1,7 @@
-import DataBlock from "./DataBlock"
+import { DataBlock } from "components/common/DataBlock"
 
 type Props = {
-  timestamp: number
+  timestamp: number | string // ISO string
 }
 
 const DataBlockWithDate = ({ timestamp }: Props): JSX.Element => {
@@ -16,4 +16,37 @@ const DataBlockWithDate = ({ timestamp }: Props): JSX.Element => {
   return <DataBlock>{formattedDate ?? "Invalid date"}</DataBlock>
 }
 
-export default DataBlockWithDate
+export const BeforeAfterDates = ({
+  minTs,
+  maxTs,
+}: { minTs?: number; maxTs?: number }) => {
+  if (maxTs && minTs === undefined)
+    return (
+      <>
+        <span>{` before `}</span>
+        <DataBlockWithDate timestamp={maxTs} />
+      </>
+    )
+
+  if (maxTs === undefined && minTs)
+    return (
+      <>
+        <span>{` after `}</span>
+        <DataBlockWithDate timestamp={minTs} />
+      </>
+    )
+
+  if (maxTs && minTs)
+    return (
+      <>
+        <span>{` between `}</span>
+        <DataBlockWithDate timestamp={minTs} />
+        <span>{` and `}</span>
+        <DataBlockWithDate timestamp={maxTs} />
+      </>
+    )
+
+  return null
+}
+
+export { DataBlockWithDate }

@@ -1,9 +1,18 @@
-import { Chain, Chains, RPC } from "connectors"
 import useSWRImmutable from "swr/immutable"
-import { CoingeckoToken } from "types"
 import fetcher from "utils/fetcher"
+import { NULL_ADDRESS } from "utils/guildCheckout/constants"
+import { CHAIN_CONFIG, Chain, Chains } from "wagmiConfig/chains"
 
-export const TokenApiURLs: Record<Chain, string[]> = {
+type CoingeckoToken = {
+  chainId: number
+  address: string
+  name: string
+  symbol: string
+  decimals: number
+  logoURI: string
+}
+
+const TokenApiURLs: Record<Chain, string[]> = {
   ETHEREUM: ["https://tokens.coingecko.com/uniswap/all.json"],
   BSC: ["https://tokens.coingecko.com/binance-smart-chain/all.json"],
   GNOSIS: [
@@ -12,6 +21,7 @@ export const TokenApiURLs: Record<Chain, string[]> = {
   POLYGON: [
     "https://unpkg.com/quickswap-default-token-list@1.0.91/build/quickswap-default.tokenlist.json",
   ],
+  POLYGON_ZKEVM: [],
   AVALANCHE: ["https://tokens.coingecko.com/avalanche/all.json"],
   FANTOM: ["https://tokens.coingecko.com/fantom/all.json"],
   ARBITRUM: ["https://tokens.coingecko.com/arbitrum-one/all.json"],
@@ -23,8 +33,11 @@ export const TokenApiURLs: Record<Chain, string[]> = {
     "https://raw.githubusercontent.com/DefiKingdoms/community-token-list/main/src/defikingdoms-default.tokenlist.json",
     "https://raw.githubusercontent.com/DefiKingdoms/community-token-list/main/build/defikingdoms-community.tokenlist.json",
   ],
+  ZETACHAIN: [],
   ZETACHAIN_ATHENS: [],
   SCROLL_ALPHA: [],
+  SCROLL_SEPOLIA: [],
+  SCROLL: ["https://tokens.coingecko.com/scroll/all.json"],
   ZKSYNC_ERA: [],
   SEPOLIA: [],
   GOERLI: [
@@ -34,14 +47,63 @@ export const TokenApiURLs: Record<Chain, string[]> = {
   MOONRIVER: ["https://tokens.coingecko.com/moonriver/all.json"],
   MOONBEAM: ["https://tokens.coingecko.com/moonbeam/all.json"],
   METIS: ["https://tokens.coingecko.com/metis-andromeda/all.json"],
+  METIS_SEPOLIA: [],
   CRONOS: ["https://tokens.coingecko.com/cronos/all.json"],
   BOBA: ["https://tokens.coingecko.com/boba/all.json"],
   BOBA_AVAX: ["https://tokens.coingecko.com/boba/all.json"],
   PALM: [],
   BASE_GOERLI: [],
+  BASE_SEPOLIA: [],
   EXOSAMA: [],
   EVMOS: ["https://tokens.coingecko.com/evmos/all.json"],
-  POLYGON_MUMBAI: [],
+  BASE_MAINNET: [],
+  ZORA: [],
+  PGN: [],
+  NEON_EVM: [],
+  LINEA: [],
+  LUKSO: [],
+  MANTLE: [],
+  RONIN: [],
+  SHIMMER: [],
+  KAVA: [],
+  BITFINITY_TESTNET: [],
+  X1: [],
+  X1_TESTNET: [],
+  ONTOLOGY: [],
+  BERA_TESTNET: [],
+  MANTA: [],
+  TAIKO_KATLA: [],
+  BLAST_SEPOLIA: [],
+  BLAST_MAINNET: [],
+  OASIS_SAPPHIRE: [],
+  ASTAR_ZKEVM: [],
+  CORE_DAO: [],
+  LISK_SEPOLIA: [],
+  OP_BNB: [],
+  FORM: [],
+  CYBER: [],
+  TAIKO: [],
+  KLAYTN: [],
+  MINT: [],
+  SEI: [],
+  FILECOIN: [],
+  ROOTSTOCK: [],
+  MODE: [],
+  LISK: ["https://static.optimism.io/optimism.tokenlist.json"],
+  CRONOS_ZKEVM: [],
+  WORLD_CHAIN: [],
+  INK_SEPOLIA: [],
+  INK: [],
+  IOTA: [
+    "https://raw.githubusercontent.com/MagicSea-Finance/tokenlist/main/token.default.json",
+  ],
+  SONIC: ["https://tokens.coingecko.com/sonic/all.json"],
+  SOPHON: [],
+  ZERO: [],
+  XDC: [
+    "https://raw.githubusercontent.com/XSwapProtocol/xdc-token-list/refs/heads/master/mainnet.tokenlist.json",
+  ],
+  SONEIUM: [],
 }
 
 const fetchTokens = async ([_, chain]) =>
@@ -56,8 +118,14 @@ const fetchTokens = async ([_, chain]) =>
           ),
         []
       )
-      return RPC[chain]
-        ? [RPC[chain].nativeCurrency].concat(finalTokenArray)
+      return CHAIN_CONFIG[chain]
+        ? [
+            {
+              ...CHAIN_CONFIG[chain].nativeCurrency,
+              logoURI: CHAIN_CONFIG[chain].nativeCurrency.iconUrl,
+              address: NULL_ADDRESS,
+            },
+          ].concat(finalTokenArray)
         : finalTokenArray
     }
   )

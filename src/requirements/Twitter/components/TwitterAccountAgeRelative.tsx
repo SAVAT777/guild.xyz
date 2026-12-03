@@ -2,13 +2,12 @@ import { FormControl, FormLabel } from "@chakra-ui/react"
 import FormErrorMessage from "components/common/FormErrorMessage"
 import { ControlledRelativeTimeInput } from "components/common/RelativeTimeInput"
 import { useFormState } from "react-hook-form"
+import { RequirementFormProps } from "requirements/types"
 import parseFromObject from "utils/parseFromObject"
 
-type Props = {
-  baseFieldPath: string
-}
-
-const TwitterAccountAgeRelative = ({ baseFieldPath }: Props): JSX.Element => {
+const TwitterAccountAgeRelative = ({
+  baseFieldPath,
+}: RequirementFormProps): JSX.Element => {
   const { errors } = useFormState()
 
   return (

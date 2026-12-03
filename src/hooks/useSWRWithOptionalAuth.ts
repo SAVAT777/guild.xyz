@@ -1,8 +1,9 @@
-import { useWeb3React } from "@web3-react/core"
-import useSWR, { mutate, SWRResponse, unstable_serialize } from "swr"
+import { useWeb3ConnectionManager } from "@/components/Web3ConnectionManager/hooks/useWeb3ConnectionManager"
+import { useUserPublic } from "@/hooks/useUserPublic"
+import { useFetcherWithSign } from "hooks/useFetcherWithSign"
+import useSWR, { mutate, MutatorOptions, SWRResponse, unstable_serialize } from "swr"
 import useSWRImmutable from "swr/immutable"
-import { useFetcherWithSign } from "utils/fetcher"
-import useKeyPair from "./useKeyPair"
+import { useGetKeyForSWRWithOptionalAuth } from "./useGetKeyForSWRWithOptionalAuth"
 
 type SWRSettings = Parameters<typeof useSWR>[2]
 
@@ -11,23 +12,24 @@ const useSWRWithOptionalAuth = <Data = any, Error = any>(
   options: SWRSettings = {},
   isMutable = false,
   onlyAuthRequest = true
-): SWRResponse<Data, Error> => {
+): SWRResponse<Data, Error> & { isSigned: boolean } => {
   const useSWRHook = isMutable ? useSWR : useSWRImmutable
 
-  const { account } = useWeb3React()
-  const { keyPair, isValid, ready } = useKeyPair()
+  const { isWeb3Connected } = useWeb3ConnectionManager()
+  const { keyPair } = useUserPublic()
+  const getKeyForSWRWithOptionalAuth = useGetKeyForSWRWithOptionalAuth()
 
-  const shouldSendAuth = !!keyPair && ready && isValid && !!account
-
-  const publicResponse = useSWRImmutable<Data, Error, any>(
-    url && !onlyAuthRequest && !shouldSendAuth ? url : null,
-    options as any
-  )
+  const shouldSendAuth = !!keyPair && isWeb3Connected
 
   const fetcherWithSign = useFetcherWithSign()
   const authenticatedResponse = useSWRHook<Data, Error, any>(
-    url && shouldSendAuth ? [url, { method: "GET", body: {} }] : null,
+    url && shouldSendAuth ? getKeyForSWRWithOptionalAuth(url) : null,
     fetcherWithSign,
+    options as any
+  )
+
+  const publicResponse = useSWRImmutable<Data, Error, any>(
+    url && !onlyAuthRequest && !authenticatedResponse.data ? url : null,
     options as any
   )
 
@@ -35,8 +37,16 @@ const useSWRWithOptionalAuth = <Data = any, Error = any>(
     data: authenticatedResponse.data ?? publicResponse.data,
     isLoading: authenticatedResponse.isLoading ?? publicResponse.isLoading,
     isValidating: authenticatedResponse.isValidating ?? publicResponse.isValidating,
-    mutate: authenticatedResponse.mutate ?? publicResponse.mutate,
+    mutate: async (...args) => {
+      const [mutatedAuthenticatedData, mutatedPublicData] = await Promise.all([
+        authenticatedResponse.mutate(...args),
+        publicResponse.mutate(...args),
+      ])
+
+      return mutatedAuthenticatedData ?? mutatedPublicData
+    },
     error: authenticatedResponse.error ?? publicResponse.error,
+    isSigned: !!authenticatedResponse.data,
   }
 }
 
@@ -44,8 +54,20 @@ const useSWRWithOptionalAuth = <Data = any, Error = any>(
  * We could do a mutate(url) here as well, but I removed it as it seemed unnecessary,
  * since the user is already authenticated, when we call this.
  */
-const mutateOptionalAuthSWRKey = (url: string) =>
-  mutate(unstable_serialize([url, { method: "GET", body: {} }]))
+const useMutateOptionalAuthSWRKey = () => {
+  const getKeyForSWRWithOptionalAuth = useGetKeyForSWRWithOptionalAuth()
 
-export { mutateOptionalAuthSWRKey }
+  return <Data>(
+    url: string,
+    mutator?: (prevData: Data) => Data,
+    options?: MutatorOptions<Data>
+  ) =>
+    mutate<Data>(
+      unstable_serialize(getKeyForSWRWithOptionalAuth(url)),
+      mutator,
+      options
+    )
+}
+
+export { useMutateOptionalAuthSWRKey }
 export default useSWRWithOptionalAuth

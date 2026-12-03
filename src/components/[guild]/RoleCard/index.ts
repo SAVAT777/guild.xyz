@@ -1,3 +1,11 @@
-import RoleCard from "./RoleCard"
+import { MutableRefObject } from "react"
+import { RoleCard } from "./RoleCard"
 
-export default RoleCard
+export type RoleCardCollapseProps = {
+  descriptionRef?: MutableRefObject<HTMLDivElement>
+  initialRequirementsRef?: MutableRefObject<HTMLDivElement>
+  isExpanded: boolean
+  onToggleExpanded?: () => void
+}
+
+export { RoleCard }

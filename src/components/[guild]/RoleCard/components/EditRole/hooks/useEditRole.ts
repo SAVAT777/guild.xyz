@@ -1,37 +1,56 @@
-import { useWeb3React } from "@web3-react/core"
+import { useMembershipUpdate } from "components/[guild]/JoinModal/hooks/useMembershipUpdate"
 import useGuild from "components/[guild]/hooks/useGuild"
+import { useFetcherWithSign } from "hooks/useFetcherWithSign"
 import useShowErrorToast from "hooks/useShowErrorToast"
-import { SignedValdation, useSubmitWithSign } from "hooks/useSubmit"
-import { mutateOptionalAuthSWRKey } from "hooks/useSWRWithOptionalAuth"
-import useToast from "hooks/useToast"
-import { useSWRConfig } from "swr"
-import fetcher from "utils/fetcher"
+import useSubmit from "hooks/useSubmit/useSubmit"
 import replacer from "utils/guildJsonReplacer"
-import preprocessRequirements from "utils/preprocessRequirements"
+import { RoleEditFormData } from "./useEditRoleForm"
 
 const useEditRole = (roleId: number, onSuccess?: () => void) => {
   const { id, mutateGuild } = useGuild()
-  const { account } = useWeb3React()
-  const { mutate } = useSWRConfig()
-  const toast = useToast()
+  const { triggerMembershipUpdate } = useMembershipUpdate()
+
+  const errorToast = useShowErrorToast()
   const showErrorToast = useShowErrorToast()
+  const fetcherWithSign = useFetcherWithSign()
 
-  const submit = (signedValidation: SignedValdation) =>
-    fetcher(`/role/${roleId}`, {
-      method: "PATCH",
-      ...signedValidation,
-    })
+  const submit = async (data: RoleEditFormData) =>
+    fetcherWithSign([
+      `/v2/guilds/${id}/roles/${roleId}`,
+      { method: "PUT", body: data },
+    ])
 
-  const useSubmitResponse = useSubmitWithSign<any>(submit, {
-    onSuccess: () => {
-      toast({
-        title: `Role successfully updated!`,
-        status: "success",
-      })
-      if (onSuccess) onSuccess()
-      mutateGuild()
-      mutateOptionalAuthSWRKey(`/guild/access/${id}/${account}`)
-      mutate(`/statusUpdate/guild/${id}`)
+  const useSubmitResponse = useSubmit(submit, {
+    onSuccess: (updatedRole) => {
+      if (!updatedRole?.error) {
+        onSuccess?.()
+      } else {
+        if (updatedRole?.error) {
+          errorToast({
+            error: "Failed to update role",
+            correlationId: updatedRole.correlationId,
+          })
+        }
+      }
+
+      mutateGuild(
+        (prevGuild) => ({
+          ...prevGuild,
+          guildPlatforms: [...prevGuild.guildPlatforms],
+          roles:
+            prevGuild.roles?.map((prevRole) =>
+              prevRole.id === roleId
+                ? {
+                    ...prevRole,
+                    ...(updatedRole ?? {}),
+                  }
+                : prevRole
+            ) ?? [],
+        }),
+        { revalidate: false }
+      )
+
+      triggerMembershipUpdate({ roleIds: [roleId] })
     },
     onError: (err) => showErrorToast(err),
   })
@@ -39,12 +58,11 @@ const useEditRole = (roleId: number, onSuccess?: () => void) => {
   return {
     ...useSubmitResponse,
     onSubmit: (data) => {
-      data.requirements = preprocessRequirements(data?.requirements)
-
-      if (data.logic !== "ANY_OF") delete data.anyOfNum
-
+      if (!!data.logic && data.logic !== "ANY_OF") delete data.anyOfNum
       return useSubmitResponse.onSubmit(JSON.parse(JSON.stringify(data, replacer)))
     },
+    isSigning: null,
+    signLoadingText: null,
   }
 }
 

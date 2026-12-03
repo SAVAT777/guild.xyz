@@ -4,36 +4,42 @@ import {
   FormLabel,
   InputGroup,
   InputLeftElement,
+  Stack,
 } from "@chakra-ui/react"
 import ControlledSelect from "components/common/ControlledSelect"
 import FormErrorMessage from "components/common/FormErrorMessage"
 import OptionImage from "components/common/StyledSelect/components/CustomSelectOption/components/OptionImage"
 import useDebouncedState from "hooks/useDebouncedState"
-import { useEffect, useMemo, useState } from "react"
-import { useFormContext, useWatch } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { useMemo, useState } from "react"
+import { useController, useFormContext } from "react-hook-form"
+import { RequirementFormProps } from "requirements/types"
 import parseFromObject from "utils/parseFromObject"
 import { useGalaxyCampaign, useGalaxyCampaigns } from "./hooks/useGalaxyCampaigns"
 
-const customFilterOption = (candidate, input) =>
-  candidate.label.toLowerCase().includes(input?.toLowerCase()) ||
-  candidate.data?.galaxyId?.includes(input)
+const galaxyRequirementTypes = [
+  {
+    label: "Hold a Galxe NFT",
+    value: "GALAXY",
+  },
+  {
+    label: "Participate in a campaign",
+    value: "GALAXY_PARTICIPATION",
+  },
+]
 
 const GalaxyForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element => {
   const {
-    register,
     setValue,
     formState: { errors },
   } = useFormContext()
 
-  useEffect(() => {
-    if (!register) return
-    register(`${baseFieldPath}.data.galaxyId`)
-  }, [register])
-
-  const selectedGalaxyId = useWatch({
+  const {
+    field: { value: selectedGalaxyId },
+  } = useController({
     name: `${baseFieldPath}.data.galaxyId`,
   })
+
+  const isEditMode = !!field?.id
 
   const [searchText, setSearchText] = useState("")
   const debouncedSearchText = useDebouncedState(searchText)
@@ -70,53 +76,79 @@ const GalaxyForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element
     if (publicCampaigns?.length) allCampaigns = allCampaigns.concat(publicCampaigns)
 
     return allCampaigns
-  }, [campaigns, campaign])
+  }, [campaign, isLoading, campaigns])
 
   return (
-    <FormControl
-      isRequired
-      isInvalid={!!parseFromObject(errors, baseFieldPath)?.data?.id}
-    >
-      <FormLabel>Campaign:</FormLabel>
-
-      <InputGroup>
-        {campaign?.thumbnail && (
-          <InputLeftElement>
-            <OptionImage img={campaign.thumbnail} alt="Campaign thumbnail" />
-          </InputLeftElement>
-        )}
+    <Stack spacing={8} alignItems="start">
+      <FormControl
+        isRequired
+        isInvalid={!!parseFromObject(errors, baseFieldPath)?.type}
+      >
+        <FormLabel>Type:</FormLabel>
 
         <ControlledSelect
-          name={`${baseFieldPath}.data.id`}
-          rules={{
-            required: "This field is required.",
-          }}
-          isClearable
-          isLoading={isLoading || isCampaignLoading}
-          options={mappedCampaigns}
-          placeholder="Search campaigns..."
-          afterOnChange={(newValue) =>
-            setValue(`${baseFieldPath}.data.galaxyId`, newValue?.galaxyId)
-          }
-          onInputChange={(text, _) => {
-            if (!text?.length) return
-            const regex = /^[a-zA-Z0-9]+$/i
-            if (regex.test(text)) {
-              setPastedId(text)
-            }
-            setSearchText(text)
-          }}
-          filterOption={customFilterOption}
-          noResultText={!debouncedSearchText.length ? "Start typing..." : undefined}
+          name={`${baseFieldPath}.type`}
+          rules={{ required: "It's required to select a type" }}
+          options={galaxyRequirementTypes}
+          isDisabled={isEditMode}
         />
-      </InputGroup>
 
-      <FormHelperText>Search by name or ID</FormHelperText>
+        <FormErrorMessage>
+          {parseFromObject(errors, baseFieldPath)?.type?.message}
+        </FormErrorMessage>
+      </FormControl>
 
-      <FormErrorMessage>
-        {parseFromObject(errors, baseFieldPath)?.data?.id?.message}
-      </FormErrorMessage>
-    </FormControl>
+      <FormControl
+        isRequired
+        isInvalid={!!parseFromObject(errors, baseFieldPath)?.data?.id}
+      >
+        <FormLabel>Campaign:</FormLabel>
+
+        <InputGroup>
+          {campaign?.thumbnail && (
+            <InputLeftElement>
+              <OptionImage img={campaign.thumbnail} alt="Campaign thumbnail" />
+            </InputLeftElement>
+          )}
+
+          <ControlledSelect
+            name={`${baseFieldPath}.data.id`}
+            rules={{
+              required: "This field is required.",
+            }}
+            isClearable
+            isLoading={isLoading || isCampaignLoading}
+            options={mappedCampaigns}
+            placeholder="Search campaigns..."
+            afterOnChange={(newValue) =>
+              setValue(`${baseFieldPath}.data.galaxyId`, newValue?.galaxyId)
+            }
+            onInputChange={(text, _) => {
+              if (!text?.length) return
+              const regex = /^[a-zA-Z0-9]+$/i
+              if (regex.test(text)) {
+                setPastedId(text)
+              }
+              setSearchText(text)
+            }}
+            // We don't filter campaigns client side, since we already get back a filtered list from the API
+            filterOption={() => true}
+            fallbackValue={mappedCampaigns.find(
+              (c) => c.galaxyId === selectedGalaxyId
+            )}
+            noResultText={
+              !debouncedSearchText.length ? "Start typing..." : undefined
+            }
+          />
+        </InputGroup>
+
+        <FormHelperText>Search by name or ID</FormHelperText>
+
+        <FormErrorMessage>
+          {parseFromObject(errors, baseFieldPath)?.data?.id?.message}
+        </FormErrorMessage>
+      </FormControl>
+    </Stack>
   )
 }
 

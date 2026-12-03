@@ -1,33 +1,25 @@
+import { Header } from "@/components/Header"
 import {
   Box,
   BoxProps,
   Container,
-  Heading,
   HStack,
-  useColorMode,
+  Heading,
   VStack,
+  useColorMode,
 } from "@chakra-ui/react"
 import { useThemeContext } from "components/[guild]/ThemeContext"
 import useIsomorphicLayoutEffect from "hooks/useIsomorphicLayoutEffect"
 import Head from "next/head"
 import Image from "next/image"
-import { useRouter } from "next/router"
-import { ArrowLeft } from "phosphor-react"
 import { PropsWithChildren, ReactNode, useRef, useState } from "react"
-import LinkButton from "../LinkButton"
 import Footer from "./components/Footer"
-import Header from "./components/Header"
-
-type BackButtonProps = {
-  href: string
-  text: string
-}
 
 type Props = {
   image?: JSX.Element
   imageUrl?: string
+  title?: JSX.Element | string
   ogTitle?: string
-  title?: string
   ogDescription?: string
   description?: JSX.Element
   textColor?: string
@@ -36,10 +28,19 @@ type Props = {
   backgroundProps?: BoxProps
   backgroundImage?: string
   backgroundOffset?: number
-  backButton?: BackButtonProps
+  backButton?: JSX.Element
   maxWidth?: string
-}
+  showFooter?: boolean
+} & Omit<BoxProps, "title">
 
+/**
+ * @deprecated Use the new compound layout API as named export from
+ *   `/src/components/common/Layout`.
+ *
+ *   ```ts
+ *   import { Layout } from "components/common/Layout"
+ *   ```
+ */
 const Layout = ({
   image,
   imageUrl,
@@ -55,13 +56,13 @@ const Layout = ({
   backgroundOffset = 128,
   backButton,
   maxWidth = "container.lg",
+  showFooter = true,
   children,
+  ...wrapperProps
 }: PropsWithChildren<Props>): JSX.Element => {
   const childrenWrapper = useRef(null)
   const [bgHeight, setBgHeight] = useState("0")
 
-  const router: any = useRouter()
-  const hasNavigated = router.components && Object.keys(router.components).length > 2
   const colorContext = useThemeContext()
 
   useIsomorphicLayoutEffect(() => {
@@ -76,6 +77,7 @@ const Layout = ({
     backgroundImage,
     childrenWrapper?.current,
     action,
+    backgroundOffset,
   ])
 
   const { colorMode } = useColorMode()
@@ -116,18 +118,27 @@ const Layout = ({
             left={0}
             w="full"
             h={bgHeight}
-            background={backgroundImage ? "gray.900" : background}
-            opacity={colorMode === "dark" && !backgroundImage ? "0.5" : 1}
-            {...backgroundProps}
+            background={"gray.900"}
           >
-            {backgroundImage && (
+            {backgroundImage ? (
               <Image
                 src={backgroundImage}
                 alt="Guild background image"
-                layout="fill"
-                objectFit="cover"
                 priority
-                style={{ filter: "brightness(30%)" }}
+                fill
+                sizes="100vw"
+                style={{
+                  filter: "brightness(30%)",
+                  objectFit: "cover",
+                }}
+              />
+            ) : (
+              <Box
+                w="full"
+                h="full"
+                background={background}
+                opacity={colorContext?.textColor === "primary.800" ? 1 : ".5"}
+                {...backgroundProps}
               />
             )}
           </Box>
@@ -138,55 +149,48 @@ const Layout = ({
           position="relative"
           maxW={maxWidth}
           pt={{ base: 6, md: 9 }}
-          pb={24}
+          pb={showFooter && 24}
           px={{ base: 4, sm: 6, md: 8, lg: 10 }}
         >
-          {backButton && hasNavigated && (
-            <LinkButton
-              href={backButton.href}
-              variant="link"
-              color={colorContext?.textColor}
-              opacity={0.75}
-              size="sm"
-              leftIcon={<ArrowLeft />}
-              alignSelf="flex-start"
-              mb="6"
-            >
-              {backButton.text}
-            </LinkButton>
-          )}
-          <VStack spacing={{ base: 7, md: 10 }} pb={{ base: 9, md: 14 }} w="full">
-            <HStack justify="space-between" w="full" spacing={3}>
-              <HStack alignItems="center" spacing={{ base: 4, lg: 5 }}>
-                {image}
-                <Heading
-                  as="h1"
-                  fontSize={{ base: "3xl", md: "4xl", lg: "5xl" }}
-                  fontFamily="display"
-                  color={textColor}
-                  wordBreak={"break-word"}
-                >
-                  {title}
-                </Heading>
+          {backButton}
+          {(image || title || description) && (
+            <VStack spacing={{ base: 7, md: 10 }} pb={{ base: 9, md: 14 }} w="full">
+              <HStack justify="space-between" w="full" spacing={3}>
+                <HStack alignItems="center" spacing={{ base: 4, lg: 5 }}>
+                  {image}
+                  <HStack gap={1}>
+                    <Heading
+                      as="h1"
+                      fontSize={{ base: "3xl", md: "4xl", lg: "5xl" }}
+                      fontFamily="display"
+                      color={textColor}
+                      wordBreak={"break-word"}
+                    >
+                      {title}
+                    </Heading>
+                  </HStack>
+                </HStack>
+                {action}
               </HStack>
 
-              {action}
-            </HStack>
-            {description && (
-              <Box
-                w="full"
-                fontWeight="semibold"
-                color={textColor}
-                mb="-2 !important"
-              >
-                {description}
-              </Box>
-            )}
-          </VStack>
-          <Box ref={childrenWrapper}>{children}</Box>
+              {description && (
+                <Box
+                  w="full"
+                  fontWeight="semibold"
+                  color={textColor}
+                  mb="-2 !important"
+                >
+                  {description}
+                </Box>
+              )}
+            </VStack>
+          )}
+          <Box ref={childrenWrapper} {...wrapperProps}>
+            {children}
+          </Box>
         </Container>
 
-        <Footer />
+        {showFooter && <Footer />}
       </Box>
     </>
   )

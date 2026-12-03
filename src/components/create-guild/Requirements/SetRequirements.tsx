@@ -1,141 +1,102 @@
-import { Checkbox, Stack, Text, Wrap } from "@chakra-ui/react"
-import Card from "components/common/Card"
+import { ChakraProps, Collapse, Stack, Wrap } from "@chakra-ui/react"
+import { Schemas } from "@guildxyz/types"
+import { LogicDivider } from "components/[guild]/LogicDivider"
 import CardMotionWrapper from "components/common/CardMotionWrapper"
 import { SectionTitle } from "components/common/Section"
-import LogicDivider from "components/[guild]/LogicDivider"
 import { AnimatePresence } from "framer-motion"
-import { useEffect, useMemo } from "react"
-import { useFieldArray, useFormContext, useWatch } from "react-hook-form"
-import { RequirementType } from "requirements"
+import useToast from "hooks/useToast"
+import { useFormContext, useWatch } from "react-hook-form"
 import FreeRequirement from "requirements/Free/FreeRequirement"
-import { Requirement } from "types"
+import { RequirementType } from "requirements/types"
+import { Requirement, RolePlatform } from "types"
 import AddRequirement from "./components/AddRequirement"
 import BalancyCounterWithPopover from "./components/BalancyCounter"
 import LogicFormControl from "./components/LogicFormControl"
+import RequirementBaseCard from "./components/RequirementBaseCard"
 import RequirementEditableCard from "./components/RequirementEditableCard"
-import useAddRequirementsFromQuery from "./hooks/useAddRequirementsFromQuery"
+import useHandleRequirementState from "./hooks/useHandleRequirementState"
 
-const SetRequirements = (): JSX.Element => {
-  const { control, getValues, watch, clearErrors, setValue } = useFormContext()
+type Props = {
+  titleSize?: ChakraProps["fontSize"]
+}
 
+const SetRequirements = ({ titleSize = undefined }: Props): JSX.Element => {
+  const methods = useFormContext<Schemas["RoleCreationPayload"]>()
+  const { getValues } = methods
   const logic = useWatch({ name: "logic" })
+  const { requirements, append, remove, update, freeEntry } =
+    useHandleRequirementState(methods)
 
-  const { fields, append, replace, update } = useFieldArray({
-    name: "requirements",
-    control,
-    keyName: "formFieldId",
-  })
+  const rolePlatforms: RolePlatform[] = useWatch({ name: "rolePlatforms" })
 
-  const requirements = useWatch({ name: "requirements" })
+  const toast = useToast()
 
-  useEffect(() => {
-    if (!requirements || requirements?.length === 0) {
-      // setError("requirements", {
-      //   message: "Set some requirements, or make the role free",
-      // })
-    } else {
-      clearErrors("requirements")
-    }
-  }, [requirements])
+  const isProviderReq = (req: Requirement) =>
+    rolePlatforms.some((rp) => {
+      if (!rp.dynamicAmount) return false
 
-  useAddRequirementsFromQuery(append)
-
-  // Watching the nested fields too, so we can properly update the list
-  const watchFieldArray = watch("requirements")
-  const controlledFields = fields.map((field, index) => ({
-    ...field,
-    ...watchFieldArray[index],
-  }))
-
-  const removeReq = (index: number) => {
-    setValue(
-      `requirements`,
-      watchFieldArray.filter((_, i) => i !== index)
-    )
-  }
-
-  const freeEntry = useMemo(
-    () => !!controlledFields?.find((requirement) => requirement.type === "FREE"),
-    [controlledFields]
-  )
-
-  const onFreeEntryChange = (e) => {
-    if (e.target.checked) {
-      replace([{ type: "FREE", data: {}, chain: null, address: null }])
-      setValue("logic", "AND")
-    } else {
-      replace([])
-    }
-  }
+      const input: any = rp.dynamicAmount.operation.input
+      return input.requirementId === req.id
+    })
 
   return (
     <Stack spacing="5" w="full">
       <Wrap spacing="3">
         <SectionTitle
           title="Requirements"
-          titleRightElement={
-            <>
-              <Text as="span" fontWeight="normal" fontSize="sm" color="gray">
-                {`- or `}
-              </Text>
-              <Checkbox
-                id="free-entry-checkbox"
-                flexGrow={0}
-                fontWeight="normal"
-                size="sm"
-                spacing={1}
-                defaultChecked={freeEntry}
-                onChange={onFreeEntryChange}
-                isInvalid={false}
-              >
-                Free entry
-              </Checkbox>
-            </>
-          }
+          {...(titleSize && { fontSize: titleSize })}
         />
         {!freeEntry && <BalancyCounterWithPopover ml="auto !important" pl="5" />}
       </Wrap>
 
-      {!freeEntry && (
-        <CardMotionWrapper>
-          <LogicFormControl />
-        </CardMotionWrapper>
-      )}
+      {/* negative margin with padding so LogicFormControl's input focus states doesn't get cut off */}
+      <Collapse in={!freeEntry} style={{ margin: "-2px", padding: "2px" }}>
+        <LogicFormControl />
+      </Collapse>
 
-      {freeEntry ? (
-        <CardMotionWrapper>
-          <Card px="6" py="4">
-            <FreeRequirement />
-          </Card>
-        </CardMotionWrapper>
-      ) : (
-        <Stack spacing={0}>
-          <AnimatePresence>
-            {controlledFields.map((field: Requirement, i) => {
-              const type: RequirementType = getValues(`requirements.${i}.type`)
+      <Stack spacing={0}>
+        <AnimatePresence>
+          {freeEntry ? (
+            <CardMotionWrapper key="free-entry">
+              <RequirementBaseCard>
+                <FreeRequirement />
+              </RequirementBaseCard>
+              <LogicDivider logic="OR" />
+            </CardMotionWrapper>
+          ) : (
+            requirements.map((req, i) => {
+              const type = getValues(`requirements.${i}.type`)
 
               return (
-                <CardMotionWrapper key={field.formFieldId}>
+                <CardMotionWrapper key={req.id}>
                   <RequirementEditableCard
-                    type={type}
-                    field={field}
+                    // TODO: remove these type conversions once we use Zod schemas everywhere
+                    type={type as unknown as RequirementType}
+                    field={req as unknown as Requirement}
                     index={i}
-                    removeRequirement={removeReq}
+                    removeRequirement={(idx) => {
+                      if (isProviderReq(req)) {
+                        toast({
+                          status: "info",
+                          title:
+                            "The requirement is necessary for dynamic token rewards, therefore cannot be removed.",
+                        })
+                        return
+                      }
+                      remove(idx)
+                    }}
                     updateRequirement={update}
-                    isEditDisabled={type === "PAYMENT"}
+                    isEditDisabled={type === "GUILD_SNAPSHOT"}
                   />
-                  <LogicDivider logic={logic} />
+                  <LogicDivider logic={logic ?? "AND"} />
                 </CardMotionWrapper>
               )
-            })}
-            <AddRequirement onAdd={append} />
-          </AnimatePresence>
-        </Stack>
-      )}
+            })
+          )}
 
-      {/* <FormErrorMessage id="requirements-error-message">
-        {errors.requirements?.message as string}
-      </FormErrorMessage> */}
+          <AddRequirement onAdd={append} />
+        </AnimatePresence>
+      </Stack>
     </Stack>
   )
 }

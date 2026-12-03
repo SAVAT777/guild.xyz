@@ -1,5 +1,5 @@
 import { IconButton, Menu, MenuButton, MenuList, Portal } from "@chakra-ui/react"
-import { DotsThree } from "phosphor-react"
+import { DotsThree } from "@phosphor-icons/react"
 import { PropsWithChildren } from "react"
 
 const PlatformCardMenu = ({ children }: PropsWithChildren<unknown>) => (
@@ -11,7 +11,7 @@ const PlatformCardMenu = ({ children }: PropsWithChildren<unknown>) => (
       boxSize={8}
       minW={8}
       rounded="full"
-      colorScheme="alpha"
+      variant="ghost"
     />
 
     <Portal>

@@ -1,6 +1,7 @@
 import {
   FormControl,
   FormErrorMessage,
+  FormHelperText,
   FormLabel,
   HStack,
   Img,
@@ -11,10 +12,9 @@ import {
 } from "@chakra-ui/react"
 import useDebouncedState from "hooks/useDebouncedState"
 import { useController, useFormState } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { RequirementFormProps } from "requirements/types"
 import useSWRImmutable from "swr/immutable"
 import parseFromObject from "utils/parseFromObject"
-import { TWITTER_HANDLE_REGEX } from "../TwitterRequirement"
 
 const TwitterUserInput = ({ baseFieldPath }: RequirementFormProps) => {
   const { errors } = useFormState()
@@ -29,9 +29,8 @@ const TwitterUserInput = ({ baseFieldPath }: RequirementFormProps) => {
   const debouncedUsername = useDebouncedState(field.value)
 
   const { data: twitterAvatar, isValidating } = useSWRImmutable(
-    debouncedUsername && TWITTER_HANDLE_REGEX.test(debouncedUsername)
-      ? `/assets/twitter/avatar/${debouncedUsername}`
-      : null
+    // debouncedUsername && TWITTER_HANDLE_REGEX.test(debouncedUsername)
+    false ? `/v2/third-party/twitter/users/${debouncedUsername}/avatar` : null
   )
 
   return (
@@ -43,7 +42,17 @@ const TwitterUserInput = ({ baseFieldPath }: RequirementFormProps) => {
       <HStack>
         <InputGroup>
           <InputLeftElement>@</InputLeftElement>
-          <Input {...field} pl={7} />
+          <Input
+            {...field}
+            pl={7}
+            onChange={({ target: { value } }) => {
+              if (value.length <= 0) return field.onChange(value)
+
+              const splittedLink = value.split("?")[0].split("/")
+
+              return field.onChange(splittedLink.at(-1))
+            }}
+          />
         </InputGroup>
         {debouncedUsername?.length > 0 && (
           <SkeletonCircle
@@ -61,6 +70,7 @@ const TwitterUserInput = ({ baseFieldPath }: RequirementFormProps) => {
           </SkeletonCircle>
         )}
       </HStack>
+      <FormHelperText>Paste username of profile URL</FormHelperText>
       <FormErrorMessage>
         {parseFromObject(errors, baseFieldPath)?.data?.id?.message}
       </FormErrorMessage>

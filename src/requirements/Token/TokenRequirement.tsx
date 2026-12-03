@@ -1,50 +1,40 @@
-import { HStack, Text } from "@chakra-ui/react"
-import BlockExplorerUrl from "components/[guild]/Requirements/components/BlockExplorerUrl"
-import PurchaseRequirement from "components/[guild]/Requirements/components/GuildCheckout/PurchaseRequirement"
-import { GuildCheckoutProvider } from "components/[guild]/Requirements/components/GuildCheckout/components/GuildCheckoutContex"
-import PurchaseTransactionStatusModal from "components/[guild]/Requirements/components/GuildCheckout/components/PurchaseTransactionStatusModal"
-import Requirement, {
+import { BlockExplorerUrl } from "components/[guild]/Requirements/components/BlockExplorerUrl"
+import {
+  Requirement,
   RequirementProps,
 } from "components/[guild]/Requirements/components/Requirement"
+import { RequirementChainIndicator } from "components/[guild]/Requirements/components/RequirementChainIndicator"
 import { useRequirementContext } from "components/[guild]/Requirements/components/RequirementContext"
 import useTokenData from "hooks/useTokenData"
-import { useEffect } from "react"
-import { UseFormSetValue } from "react-hook-form"
+import { CHAIN_CONFIG, Chain } from "wagmiConfig/chains"
 
-type Props = RequirementProps & {
-  setValueForBalancy: UseFormSetValue<any>
-}
+type Props = RequirementProps
 
-const TokenRequirement = ({ setValueForBalancy, ...rest }: Props) => {
+const TokenRequirement = ({ ...rest }: Props) => {
   const requirement = useRequirementContext()
 
-  const { data, isValidating } = useTokenData(requirement.chain, requirement.address)
+  // TODO: we could remove the cast once we'll have schemas for "ERC..." requirements
+  const requirementChain = requirement.chain as Chain
+  const requirementAddress = requirement.address as `0x${string}`
 
-  useEffect(() => {
-    if (setValueForBalancy && data.decimals)
-      setValueForBalancy("balancyDecimals", data.decimals)
-  }, [setValueForBalancy, data.decimals])
+  const { data, isValidating } = useTokenData(requirementChain, requirementAddress)
 
   return (
     <Requirement
       image={
-        data?.logoURI ?? (
-          <Text as="span" fontWeight="bold" fontSize="xx-small">
-            ERC20
-          </Text>
-        )
+        requirement.type === "COIN"
+          ? CHAIN_CONFIG[requirementChain]?.nativeCurrency?.iconUrl
+          : (data?.logoURI ?? (
+              <span className="font-bold text-[xx-small]">ERC20</span>
+            ))
       }
       isImageLoading={isValidating}
       footer={
-        requirement?.type === "ERC20" && (
-          <HStack spacing="4">
-            <GuildCheckoutProvider>
-              <PurchaseRequirement />
-              <PurchaseTransactionStatusModal />
-            </GuildCheckoutProvider>
-            <BlockExplorerUrl />
-          </HStack>
-        )
+        requirement?.type === "ERC20" ? (
+          <BlockExplorerUrl />
+        ) : requirement?.type === "COIN" ? (
+          <RequirementChainIndicator />
+        ) : null
       }
       {...rest}
     >
@@ -52,9 +42,13 @@ const TokenRequirement = ({ setValueForBalancy, ...rest }: Props) => {
         requirement.data?.maxAmount
           ? `${requirement.data.minAmount} - ${requirement.data.maxAmount}`
           : requirement.data?.minAmount > 0
-          ? `at least ${requirement.data?.minAmount}`
-          : "any amount of"
-      } ${data?.symbol ?? requirement.symbol}`}
+            ? `at least ${requirement.data?.minAmount}`
+            : "any amount of"
+      } ${
+        requirement.type === "COIN"
+          ? CHAIN_CONFIG[requirementChain].nativeCurrency.symbol
+          : (data?.symbol ?? requirement.symbol)
+      }`}
     </Requirement>
   )
 }

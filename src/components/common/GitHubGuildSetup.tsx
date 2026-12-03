@@ -5,15 +5,15 @@ import {
   AlertTitle,
   Box,
   GridItem,
+  Link,
   SimpleGrid,
   VStack,
 } from "@chakra-ui/react"
-import CardMotionWrapper from "components/common/CardMotionWrapper"
+import { useConnectPlatform } from "components/[guild]/JoinModal/hooks/useConnectPlatform"
 import RepoCard, { RepoSkeletonCard } from "components/create-guild/github/RepoCard"
 import SearchBar from "components/explorer/SearchBar"
 import useGateables from "hooks/useGateables"
-import Link from "next/link"
-import { ArrowSquareOut } from "phosphor-react"
+import useSubmit from "hooks/useSubmit"
 import { useState } from "react"
 import { PlatformType } from "types"
 import Button from "./Button"
@@ -24,9 +24,15 @@ const GitHubGuildSetup = ({
 }: {
   onSelection?: (platformGuildId: string) => void
 }) => {
-  const { gateables, isLoading, error } = useGateables(PlatformType.GITHUB, {
-    refreshInterval: 10_000,
-  })
+  const { gateables, isLoading, error, mutate } = useGateables(PlatformType.GITHUB)
+
+  /**
+   * To have a clean loading state between a reauth and a gatealbes list, it is
+   * needed to know the state of that specific mutation. If we used the gateables
+   * SWR's isValidating, we would have skeletons on refocus
+   */
+  const mutateGateables = useSubmit(() => mutate())
+
   const [search, setSearch] = useState<string>("")
   const filteredRepos = gateables?.filter?.((repo) =>
     [repo.platformGuildId, repo.repositoryName, repo.description].some((prop) =>
@@ -34,7 +40,14 @@ const GitHubGuildSetup = ({
     )
   )
 
-  if (isLoading) {
+  const { onConnect, isLoading: isConnecting } = useConnectPlatform(
+    "GITHUB",
+    () => mutateGateables.onSubmit(),
+    null,
+    "creation"
+  )
+
+  if (isLoading || mutateGateables.isLoading) {
     return (
       <>
         <Box maxW="lg" mb={8}>
@@ -42,7 +55,7 @@ const GitHubGuildSetup = ({
         </Box>
 
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={{ base: 4, md: 5 }}>
-          {[...Array(9)].map((i) => (
+          {[...Array(9)].map((_, i) => (
             <GridItem key={i}>
               <RepoSkeletonCard />
             </GridItem>
@@ -65,11 +78,11 @@ const GitHubGuildSetup = ({
 
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={{ base: 4, md: 5 }}>
           {(filteredRepos ?? gateables)?.map?.((repo) => (
-            <CardMotionWrapper key={repo.platformGuildId}>
-              <GridItem>
-                <RepoCard {...repo} onSelection={onSelection} />
-              </GridItem>
-            </CardMotionWrapper>
+            <RepoCard
+              key={repo.platformGuildId}
+              {...repo}
+              onSelection={onSelection}
+            />
           ))}
         </SimpleGrid>
       </>
@@ -82,14 +95,22 @@ const GitHubGuildSetup = ({
       <VStack alignItems={"start"}>
         <AlertTitle>No repositories</AlertTitle>
         <AlertDescription>
-          It looks like you don't have any repositories yet. Create one and return
-          here to gate access to it!
-        </AlertDescription>
-        <Link passHref href="https://github.com/new">
-          <Button as="a" target={"_blank"} size="sm" rightIcon={<ArrowSquareOut />}>
-            Create a repository
+          We couldn't find your repos, please{" "}
+          <Button
+            variant="link"
+            onClick={onConnect}
+            isLoading={isConnecting}
+            loadingText={"authenticating"}
+            spinnerPlacement="end"
+          >
+            reauthenticate
           </Button>
-        </Link>
+          , or if you don't have a repo yet, you can{" "}
+          <Button as={Link} href="https://github.com/new" isExternal variant="link">
+            create one
+          </Button>
+          , then return here to gate access to it!
+        </AlertDescription>
       </VStack>
     </Alert>
   )

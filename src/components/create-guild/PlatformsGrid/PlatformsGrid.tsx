@@ -1,68 +1,129 @@
-import { SimpleGrid } from "@chakra-ui/react"
-import platforms from "platforms/platforms"
+import { Box, Heading, SimpleGrid, Stack, StackProps } from "@chakra-ui/react"
+import useGuild from "components/[guild]/hooks/useGuild"
+import rewards from "rewards"
 import { PlatformName } from "types"
 import PlatformSelectButton from "./components/PlatformSelectButton"
-import useGoogleButtonProps from "./hooks/useGoogleButtonProps"
-import useOAuthButtonProps from "./hooks/useOAuthButtonProps"
 
 type Props = {
   onSelection: (platform: PlatformName) => void
-  showPoap?: boolean
+  disabledRewards?: Partial<Record<PlatformName, string>>
+} & StackProps
+
+type PlatformsGridData = {
+  platform: PlatformName
+  description?: string
+  isGeneral?: boolean
 }
 
-const PlatformsGrid = ({ onSelection, showPoap = false }: Props) => {
+const PlatformsGrid = ({ onSelection, disabledRewards, ...rest }: Props) => {
+  const { guildPlatforms, featureFlags } = useGuild()
+
   // TODO: move back out of the component and remove optional POAP logic once it'll be a real reward
-  const platformsData: Record<
-    Exclude<PlatformName, "" | "TWITTER" | "POAP">,
+  const platformsData: PlatformsGridData[] = [
     {
-      description: string
-      hook?: any
-    }
-  > = {
-    DISCORD: {
+      platform: "DISCORD",
       description: "Manage roles",
-      hook: useOAuthButtonProps,
     },
-    TELEGRAM: {
+    {
+      platform: "TELEGRAM",
       description: "Manage groups",
     },
-    GOOGLE: {
+    {
+      platform: "GOOGLE",
       description: "Manage documents",
-      hook: useGoogleButtonProps,
     },
-    GITHUB: {
+    {
+      platform: "GITHUB",
       description: "Manage repositories",
-      hook: useOAuthButtonProps,
     },
-    ...(showPoap
-      ? {
-          POAP: {
-            description: "Mint POAP",
-          },
-        }
-      : {}),
-  }
+    {
+      platform: "POAP",
+      description: "Mint POAP",
+    },
+    {
+      platform: "GATHER_TOWN",
+      description: "Manage spaces",
+    },
+    {
+      platform: "TEXT",
+      description: "Gate special content, links, etc",
+      isGeneral: true,
+    },
+    {
+      platform: "CONTRACT_CALL",
+      description: "Create a gated NFT",
+      isGeneral: true,
+    },
+    {
+      platform: "POINTS",
+      description: "Gamification utility",
+      isGeneral: true,
+    },
+    ...(featureFlags?.includes("ERC20")
+      ? [
+          {
+            platform: "ERC20",
+            description: "Create airdrops, reward tokens",
+            isGeneral: true,
+          } as PlatformsGridData,
+        ]
+      : []),
+    {
+      platform: "FORM",
+      description: "Gather responses",
+      isGeneral: true,
+    },
+    {
+      platform: "FARCASTER_CHANNEL",
+      description: "Gate a Farcaster channel",
+    },
+  ]
 
   return (
-    <SimpleGrid
-      data-test="platforms-grid"
-      columns={{ base: 1, md: 2 }}
-      gap={{ base: 4, md: 5 }}
-    >
-      {Object.entries(platformsData).map(([platform, { description, hook }]) => (
-        <PlatformSelectButton
-          key={platform}
-          platform={platform}
-          hook={hook}
-          title={platforms[platform].name}
-          description={description}
-          imageUrl={`/platforms/${platform.toLowerCase()}.png`}
+    <Stack spacing={7} {...rest}>
+      <PlatformSelectButtons
+        platformsData={platformsData.filter((p) => !p.isGeneral)}
+        onSelection={onSelection}
+        disabledRewards={disabledRewards}
+      />
+
+      <Box>
+        <Heading as="h3" fontSize={"md"} mb="3">
+          General
+        </Heading>
+        <PlatformSelectButtons
+          platformsData={platformsData.filter((p) => p.isGeneral)}
           onSelection={onSelection}
-          size="md"
+          disabledRewards={disabledRewards}
         />
-      ))}
-    </SimpleGrid>
+      </Box>
+    </Stack>
   )
 }
+
+const PlatformSelectButtons = ({
+  platformsData,
+  onSelection,
+  disabledRewards,
+}: {
+  platformsData: PlatformsGridData[]
+  onSelection: Props["onSelection"]
+  disabledRewards?: Props["disabledRewards"]
+}) => (
+  <SimpleGrid columns={{ base: 1, md: 2 }} gap={{ base: 4, md: 5 }}>
+    {platformsData.map(({ platform, description }) => (
+      <PlatformSelectButton
+        key={platform}
+        platform={platform}
+        title={rewards[platform].name}
+        description={description}
+        icon={rewards[platform].icon}
+        imageUrl={rewards[platform].imageUrl}
+        onSelection={onSelection}
+        disabledText={disabledRewards?.[platform]}
+      />
+    ))}
+  </SimpleGrid>
+)
 
 export default PlatformsGrid

@@ -6,6 +6,8 @@ const $popperBg = cssVar("popper-bg")
 const $arrowBg = cssVar("popper-arrow-bg")
 const $arrowShadowColor = cssVar("popper-arrow-shadow-color")
 
+const baseStylePopper = { zIndex: "popover" }
+
 const baseStyleContent: SystemStyleFunction = (props) => {
   const bg = mode("white", "gray.700")(props)
   const shadowColor = mode("gray.200", "whiteAlpha.300")(props)
@@ -40,18 +42,20 @@ const baseStyleHeader: SystemStyleObject = {
   borderBottomWidth: "1px",
 }
 
-const baseStyleCloseButton: SystemStyleObject = {
+const baseStyleCloseButton: SystemStyleFunction = (props) => ({
   position: "absolute",
   borderRadius: "md",
   top: 2,
   insetEnd: 2,
   padding: 2,
-}
+  color: mode("black!important", "white!important")(props),
+})
 
 const baseStyle = (props) => ({
+  popper: baseStylePopper,
   content: baseStyleContent(props),
   header: baseStyleHeader,
-  closeButton: baseStyleCloseButton,
+  closeButton: baseStyleCloseButton(props),
 })
 
 const styles = {

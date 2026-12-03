@@ -1,19 +1,43 @@
 import useGuild from "components/[guild]/hooks/useGuild"
+import { useFetcherWithSign } from "hooks/useFetcherWithSign"
 import useShowErrorToast from "hooks/useShowErrorToast"
-import { SignedValdation, useSubmitWithSign } from "hooks/useSubmit"
-import fetcher from "utils/fetcher"
+import useSubmit from "hooks/useSubmit"
 
-const useTransferOwnership = ({ onSuccess }) => {
+type DataType = {
+  to: string
+}
+
+type ResponseType = {
+  guildId: number
+  userId: number
+  isOwner: boolean
+}
+
+const useTransferOwnership = ({
+  onSuccess,
+}: {
+  onSuccess: (res: ResponseType) => void
+}) => {
   const { id } = useGuild()
-  const submit = async (signedValidation: SignedValdation) =>
-    fetcher(`/guild/${id}/ownership`, {
-      method: "PUT",
-      ...signedValidation,
-    })
+  const fetcherWithSign = useFetcherWithSign()
+
+  const submit = async ({ to }: DataType) =>
+    fetcherWithSign([
+      `/v2/guilds/${id}/admins/${to}`,
+      {
+        method: "PUT",
+        body: {
+          isOwner: true,
+        },
+        signOptions: {
+          forcePrompt: true,
+        },
+      },
+    ])
+
   const showErrorToast = useShowErrorToast()
 
-  return useSubmitWithSign<any>(submit, {
-    forcePrompt: true,
+  return useSubmit<DataType, ResponseType>(submit, {
     onSuccess: (res) => {
       if (onSuccess) onSuccess(res)
     },

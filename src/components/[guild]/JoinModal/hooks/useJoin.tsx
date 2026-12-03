@@ -1,173 +1,84 @@
-import { Text, ToastId, useColorModeValue } from "@chakra-ui/react"
-import Button from "components/common/Button"
-import useMemberships from "components/explorer/hooks/useMemberships"
-import useAccess from "components/[guild]/hooks/useAccess"
+import { ToastAction } from "@/components/ui/Toast"
+import { useToast } from "@/components/ui/hooks/useToast"
+import { JoinJob } from "@guildxyz/types"
+import { CircleWavyCheck } from "@phosphor-icons/react/dist/ssr"
+import { GUILD_PIN_MAINTENANCE } from "components/[guild]/Requirements/components/GuildCheckout/MintGuildPin/constants"
+import { useMintGuildPinContext } from "components/[guild]/Requirements/components/GuildCheckout/MintGuildPinContext"
 import useGuild from "components/[guild]/hooks/useGuild"
 import useUser from "components/[guild]/hooks/useUser"
-import { useMintGuildPinContext } from "components/[guild]/Requirements/components/GuildCheckout/MintGuildPinContext"
-import { usePostHogContext } from "components/_app/PostHogProvider"
-import { SignedValdation, useSubmitWithSign } from "hooks/useSubmit"
-import useToast from "hooks/useToast"
+import { UseSubmitOptions } from "hooks/useSubmit/types"
+import { useToastWithShareButtons } from "hooks/useToastWithShareButtons"
 import { useRouter } from "next/router"
-import { CircleWavyCheck, TwitterLogo } from "phosphor-react"
-import { useRef } from "react"
-import { PlatformName } from "types"
-import fetcher from "utils/fetcher"
+import { useState } from "react"
+import { useMembershipUpdate } from "./useMembershipUpdate"
 
-type PlatformResult = {
-  platformId: number
-  platformName: PlatformName
-} & (
-  | { success: true }
-  | {
-      success: false
-      errorMsg: "Unknown Member"
-      invite: string
-    }
-)
-
-type Response = {
-  success: boolean
-  platformResults: PlatformResult[]
-  accessedRoleIds: number[]
-}
-
-export type JoinData = {
-  oauthData: any
-}
-
-const useJoin = (onSuccess?: () => void) => {
-  const { captureEvent } = usePostHogContext()
-
-  const access = useAccess()
+const useJoin = ({ onSuccess, onError }: UseSubmitOptions<JoinJob>) => {
   const guild = useGuild()
   const user = useUser()
-
-  const toast = useToast()
-  const toastIdRef = useRef<ToastId>()
-  const toastButtonBackground = useColorModeValue("blackAlpha.100", undefined)
-
-  const { mutate } = useMemberships()
-
-  const submit = (signedValidation: SignedValdation): Promise<Response> =>
-    fetcher(`/user/join`, signedValidation).then((body) => {
-      if (body === "rejected") {
-        // eslint-disable-next-line @typescript-eslint/no-throw-literal
-        throw "Something went wrong, join request rejected."
-      }
-
-      if (typeof body === "string") {
-        // eslint-disable-next-line @typescript-eslint/no-throw-literal
-        throw body
-      }
-
-      return body
-    })
+  const toastWithShareButtons = useToastWithShareButtons()
+  const { toast } = useToast()
+  const [isNoAccess, setIsNoAccess] = useState(false)
 
   const mintGuildPinContext = useMintGuildPinContext()
   // Destructuring it separately, since we don't have a MintGuildPinContext on the POAP minting page
   const { onOpen } = mintGuildPinContext ?? {}
   const { pathname } = useRouter()
 
-  const useSubmitResponse = useSubmitWithSign<Response>(submit, {
-    onSuccess: (response) => {
-      access?.mutate?.()
-      // mutate user in case they connected new platforms during the join flow
-      user?.mutate?.()
+  const { triggerMembershipUpdate, joinProgress, isLoading, reset } =
+    useMembershipUpdate({
+      onSuccess: (response) => {
+        if (
+          response?.roleAccesses?.length > 0 &&
+          response.roleAccesses.every((role) => !role.access)
+        ) {
+          setIsNoAccess(true)
+          return
+        }
 
-      onSuccess?.()
-
-      if (!response.success) {
-        toast({
-          status: "error",
-          title: "No access",
-          description: "Seems like you don't have access to any roles in this guild",
-        })
-        return
-      }
-
-      setTimeout(() => {
-        mutate(
-          (prev) => [
-            ...prev,
-            {
-              guildId: guild.id,
-              isAdmin: false,
-              roleIds: response.accessedRoleIds,
-              joinedAt: new Date().toISOString(),
-            },
-          ],
-          { revalidate: false }
-        )
-        // show user in guild's members
-        guild.mutateGuild()
-      }, 800)
-
-      toastIdRef.current = toast({
-        title: `Successfully joined guild`,
-        duration: 8000,
-        description:
+        if (
           pathname === "/[guild]" &&
-          guild.featureFlags.includes("GUILD_CREDENTIAL") ? (
-            <>
-              <Text>Let others know as well by minting it on-chain</Text>
-              <Button
-                leftIcon={<CircleWavyCheck weight="fill" />}
-                size="sm"
-                mt={3}
-                mb="1"
-                bg={toastButtonBackground}
-                borderRadius="lg"
-                onClick={onOpen}
-              >
-                Mint Guild Pin
-              </Button>
-            </>
-          ) : (
-            <>
-              <Text>Let others know as well by sharing it on Twitter</Text>
-              <Button
-                as="a"
-                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(
-                  `Just joined the ${guild.name} guild. Continuing my brave quest to explore all corners of web3!
-guild.xyz/${guild.urlName}`
-                )}`}
-                target="_blank"
-                bg={toastButtonBackground}
-                leftIcon={<TwitterLogo weight="fill" />}
-                size="sm"
-                onClick={() => toast.close(toastIdRef.current)}
-                mt={3}
-                mb="1"
-                borderRadius="lg"
-              >
-                Share
-              </Button>
-            </>
-          ),
-        status: "success",
-      })
-    },
-    onError: (error) => {
-      captureEvent(`Guild join error`, { error })
-    },
-  })
+          guild.featureFlags.includes("GUILD_CREDENTIAL") &&
+          guild.guildPin?.isActive &&
+          !GUILD_PIN_MAINTENANCE
+        ) {
+          toast({
+            variant: "success",
+
+            title: "Successfully joined guild",
+            description: "Let others know as well by minting it onchain",
+            action: (
+              <ToastAction altText="Try again" onClick={onOpen}>
+                <CircleWavyCheck weight="fill" />
+                <span> Mint Guild Pin</span>
+              </ToastAction>
+            ),
+          })
+        } else {
+          toastWithShareButtons({
+            title: "Successfully joined guild",
+            shareText: `Just joined the ${guild.name} guild. Continuing my brave quest to explore all corners of web3!
+      guild.xyz/${guild.urlName}`,
+          })
+        }
+
+        // mutate user in case they connected new platforms during the join flow
+        user?.mutate?.()
+
+        onSuccess?.(response)
+      },
+      onError,
+      keepPreviousData: true,
+    })
 
   return {
-    ...useSubmitResponse,
-    onSubmit: (data?) =>
-      useSubmitResponse.onSubmit({
-        guildId: guild?.id,
-        platforms:
-          data &&
-          Object.entries(data.platforms ?? {})
-            .filter(([_, value]) => !!value)
-            .map(([key, value]: any) => ({
-              name: key,
-              ...value,
-            })),
-      }),
+    onSubmit: (data) => {
+      setIsNoAccess(false)
+      triggerMembershipUpdate(data)
+    },
+    joinProgress: (isLoading || isNoAccess) && joinProgress,
+    isLoading,
+    reset,
   }
 }
 
-export default useJoin
+export { useJoin }

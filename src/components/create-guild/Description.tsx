@@ -1,9 +1,9 @@
 import { FormControl, FormLabel, Textarea } from "@chakra-ui/react"
+import { EditGuildForm } from "components/[guild]/EditGuild/types"
 import { useFormContext } from "react-hook-form"
-import { GuildFormType } from "types"
 
 const Description = ({ isDisabled = false, ...rest }): JSX.Element => {
-  const { register } = useFormContext<GuildFormType>()
+  const { register } = useFormContext<EditGuildForm>()
 
   return (
     <FormControl isDisabled={isDisabled} {...rest}>
@@ -12,6 +12,7 @@ const Description = ({ isDisabled = false, ...rest }): JSX.Element => {
         {...register("description")}
         size="lg"
         placeholder="Optional"
+        _placeholder={{ color: "chakra-placeholder-color" }}
         isDisabled={isDisabled}
       />
     </FormControl>

@@ -1,355 +1,172 @@
+import { Header } from "@/components/Header"
 import {
-  Box,
-  Center,
-  Collapse,
-  Divider,
-  Heading,
-  HStack,
-  Icon,
-  Link,
-  Spinner,
-  Stack,
-  Tag,
-  TagLeftIcon,
-  Text,
-  useDisclosure,
-  Wrap,
-} from "@chakra-ui/react"
-import AccessHub from "components/[guild]/AccessHub"
-import PoapRoleCard from "components/[guild]/CreatePoap/components/PoapRoleCard"
-import useAccess from "components/[guild]/hooks/useAccess"
-import useAutoStatusUpdate from "components/[guild]/hooks/useAutoStatusUpdate"
+  Layout,
+  LayoutBanner,
+  LayoutContainer,
+  LayoutFooter,
+  LayoutHeadline,
+  LayoutHero,
+  LayoutMain,
+} from "@/components/Layout"
+import { Anchor } from "@/components/ui/Anchor"
+import { Center, Heading, Spinner } from "@chakra-ui/react"
+import { AccessHub } from "components/[guild]/AccessHub"
+import { GuildPageBanner } from "components/[guild]/GuildPageBanner"
+import { GuildPageImageAndName } from "components/[guild]/GuildPageImageAndName"
+import { JoinButton } from "components/[guild]/JoinButton"
+import { JoinModalProvider } from "components/[guild]/JoinModal/JoinModalProvider"
+import { MintGuildPinProvider } from "components/[guild]/Requirements/components/GuildCheckout/MintGuildPinContext"
+import Roles from "components/[guild]/Roles"
+import SocialIcon from "components/[guild]/SocialIcon"
+import useStayConnectedToast from "components/[guild]/StayConnectedToast"
+import { ThemeProvider, useThemeContext } from "components/[guild]/ThemeContext"
 import useGuild from "components/[guild]/hooks/useGuild"
 import useGuildPermission from "components/[guild]/hooks/useGuildPermission"
-import useIsMember from "components/[guild]/hooks/useIsMember"
-import JoinButton from "components/[guild]/JoinButton"
-import JoinModalProvider from "components/[guild]/JoinModal/JoinModalProvider"
-import LeaveButton from "components/[guild]/LeaveButton"
-import Members from "components/[guild]/Members"
-import OnboardingProvider from "components/[guild]/Onboarding/components/OnboardingProvider"
-import { MintGuildPinProvider } from "components/[guild]/Requirements/components/GuildCheckout/MintGuildPinContext"
-import { RequirementErrorConfigProvider } from "components/[guild]/Requirements/RequirementErrorConfigContext"
-import RoleCard from "components/[guild]/RoleCard/RoleCard"
-import SocialIcon from "components/[guild]/SocialIcon"
-import Tabs from "components/[guild]/Tabs/Tabs"
-import { ThemeProvider, useThemeContext } from "components/[guild]/ThemeContext"
-import Button from "components/common/Button"
-import GuildLogo from "components/common/GuildLogo"
-import Layout from "components/common/Layout"
+import { BackToExplorerButton } from "components/common/Layout/components/BackToExplorerButton"
 import LinkPreviewHead from "components/common/LinkPreviewHead"
 import Section from "components/common/Section"
-import useScrollEffect from "hooks/useScrollEffect"
-import useUniqueMembers from "hooks/useUniqueMembers"
+import useMembership from "components/explorer/hooks/useMembership"
 import { GetStaticPaths, GetStaticProps } from "next"
 import dynamic from "next/dynamic"
 import Head from "next/head"
 import ErrorPage from "pages/_error"
-import { CaretDown, Info, Users } from "phosphor-react"
-import React, { useMemo, useRef, useState } from "react"
-import { SWRConfig, unstable_serialize } from "swr"
-import { Guild, SocialLinkKey } from "types"
-import capitalize from "utils/capitalize"
+import { useEffect } from "react"
+import { SWRConfig } from "swr"
+import { Guild, Requirement, SocialLinkKey } from "types"
 import fetcher from "utils/fetcher"
+import { addIntercomSettings } from "utils/intercom"
 import parseDescription from "utils/parseDescription"
 
-const BATCH_SIZE = 10
-
-const DynamicEditGuildButton = dynamic(() => import("components/[guild]/EditGuild"))
+const DynamicOngoingIssuesBanner = dynamic(
+  () => import("components/[guild]/OngoingIssuesBanner")
+)
 const DynamicAddAndOrderRoles = dynamic(
-  () => import("components/[guild]/AddAndOrderRoles")
+  () => import("components/[guild]/AddAndOrderRoles"),
+  {
+    ssr: false,
+  }
 )
-const DynamicAddRewardButton = dynamic(
-  () => import("components/[guild]/AddRewardButton")
+const DynamicAddSolutionsAndEditGuildButton = dynamic(
+  () =>
+    import("components/[guild]/AddSolutionsAndEditGuildButton").then(
+      (module) => module.AddSolutionsAndEditGuildButton
+    ),
+  {
+    ssr: false,
+  }
 )
-const DynamicMembersExporter = dynamic(
-  () => import("components/[guild]/Members/components/MembersExporter")
-)
-const DynamicOnboarding = dynamic(() => import("components/[guild]/Onboarding"))
-const DynamicNoRolesAlert = dynamic(() => import("components/[guild]/NoRolesAlert"))
 const DynamicActiveStatusUpdates = dynamic(
-  () => import("components/[guild]/ActiveStatusUpdates")
+  () => import("components/[guild]/ActiveStatusUpdates"),
+  {
+    ssr: false,
+  }
 )
-const DynamicResendRewardButton = dynamic(
-  () => import("components/[guild]/ResendRewardButton")
+const DynamicRecheckAccessesAndLeaveButton = dynamic(
+  () =>
+    import("components/[guild]/RecheckAccessesAndLeaveButton").then(
+      (module) => module.RecheckAccessesAndLeaveButton
+    ),
+  {
+    ssr: false,
+  }
+)
+const DynamicDiscordBotPermissionsChecker = dynamic(
+  () => import("components/[guild]/DiscordBotPermissionsChecker"),
+  {
+    ssr: false,
+  }
 )
 
 const GuildPage = (): JSX.Element => {
-  const {
-    id: guildId,
-    name,
-    description,
-    imageUrl,
-    admins,
-    showMembers,
-    memberCount,
-    roles,
-    isLoading,
-    onboardingComplete,
-    socialLinks,
-    poaps,
-  } = useGuild()
-  useAutoStatusUpdate()
-
-  // temporary, will order roles already in the SQL query in the future
-  const sortedRoles = useMemo(() => {
-    if (roles.every((role) => role.position === null)) {
-      const byMembers = roles?.sort(
-        (role1, role2) => role2.memberCount - role1.memberCount
-      )
-      return byMembers
-    }
-
-    return roles?.sort((role1, role2) => {
-      if (role1.position === null) return 1
-      if (role2.position === null) return -1
-      return role1.position - role2.position
-    })
-  }, [roles])
-
-  // TODO: we use this behaviour in multiple places now, should make a useScrollBatchedRendering hook
-  const [renderedRolesCount, setRenderedRolesCount] = useState(BATCH_SIZE)
-  const rolesEl = useRef(null)
-  useScrollEffect(() => {
-    if (
-      !rolesEl.current ||
-      rolesEl.current.getBoundingClientRect().bottom > window.innerHeight ||
-      roles?.length <= renderedRolesCount
-    )
-      return
-
-    setRenderedRolesCount((prevValue) => prevValue + BATCH_SIZE)
-  }, [roles, renderedRolesCount])
-
-  const renderedRoles = sortedRoles?.slice(0, renderedRolesCount) || []
+  const { description, socialLinks, featureFlags, isDetailed, urlName } = useGuild()
 
   const { isAdmin } = useGuildPermission()
-  const isMember = useIsMember()
-  const { hasAccess } = useAccess()
+  const { isMember } = useMembership()
 
-  // Passing the admin addresses here to make sure that we render all admin avatars in the members list
-  const members = useUniqueMembers(
-    roles,
-    admins?.map((admin) => admin.address)
-  )
+  const { localThemeColor } = useThemeContext()
 
-  const { textColor, localThemeColor, localBackgroundImage } = useThemeContext()
-  const [isAddRoleStuck, setIsAddRoleStuck] = useState(false)
-
-  // not importing it dynamically because that way the whole page flashes once when it loads
-  const DynamicOnboardingProvider =
-    isAdmin && !onboardingComplete ? OnboardingProvider : React.Fragment
-
-  const showOnboarding = isAdmin && !onboardingComplete
-  const showAccessHub = (isMember || isAdmin) && !showOnboarding
-
-  const { isOpen: isExpiredRolesOpen, onToggle: onExpiredRolesToggle } =
-    useDisclosure()
-
-  const currentTime = Date.now() / 1000
-  const { activePoaps, expiredPoaps } =
-    poaps
-      ?.sort((poapA, poapB) => poapB.expiryDate - poapA.expiryDate)
-      .reduce(
-        (acc, currPoap) => {
-          if (!currPoap.activated && !isAdmin) return acc
-
-          if (currPoap.expiryDate > currentTime) acc.activePoaps.push(currPoap)
-          else acc.expiredPoaps.push(currPoap)
-
-          return acc
-        },
-        { activePoaps: [], expiredPoaps: [] }
-      ) ?? {}
+  useStayConnectedToast()
 
   return (
-    <DynamicOnboardingProvider>
+    <>
       <Head>
         <meta name="theme-color" content={localThemeColor} />
       </Head>
 
-      <Layout
-        title={name}
-        textColor={textColor}
-        ogDescription={description}
-        description={
-          <>
-            {description && parseDescription(description)}
-            {Object.keys(socialLinks ?? {}).length > 0 && (
-              <Wrap w="full" spacing={3} mt="3">
-                {Object.entries(socialLinks).map(([type, link]) => {
-                  const prettyLink = link
-                    .replace(/(http(s)?:\/\/)*(www\.)*/i, "")
-                    .replace(/\/+$/, "")
+      {featureFlags?.includes("ONGOING_ISSUES") && <DynamicOngoingIssuesBanner />}
 
-                  return (
-                    <HStack key={type} spacing={1.5}>
-                      <SocialIcon type={type as SocialLinkKey} size="sm" />
-                      <Link
-                        href={link?.startsWith("http") ? link : `https://${link}`}
-                        isExternal
-                        fontSize="sm"
-                        fontWeight="semibold"
-                        color={textColor}
-                      >
-                        {prettyLink}
-                      </Link>
-                    </HStack>
-                  )
-                })}
-              </Wrap>
-            )}
-          </>
-        }
-        image={
-          <GuildLogo
-            imageUrl={imageUrl}
-            size={{ base: "56px", lg: "72px" }}
-            mt={{ base: 1, lg: 2 }}
-            bgColor={textColor === "primary.800" ? "primary.800" : "transparent"}
-          />
-        }
-        imageUrl={imageUrl}
-        background={localThemeColor}
-        backgroundImage={localBackgroundImage}
-        action={isAdmin && <DynamicEditGuildButton />}
-        backButton={{ href: "/explorer", text: "Go back to explorer" }}
-      >
-        {showOnboarding ? (
-          <DynamicOnboarding />
-        ) : (
-          <Tabs tabTitle={showAccessHub ? "Home" : "Roles"}>
-            <HStack>
-              {isMember && !isAdmin && <DynamicResendRewardButton />}
-              {!isMember && (isAdmin ? hasAccess : true) ? (
-                <JoinButton />
-              ) : !isAdmin ? (
-                <LeaveButton />
-              ) : isAddRoleStuck ? (
-                <DynamicAddAndOrderRoles />
+      <Layout>
+        <LayoutHero className="pb-24">
+          <LayoutBanner>
+            <GuildPageBanner />
+          </LayoutBanner>
+
+          <Header className="mb-10" />
+
+          <LayoutContainer className="-mb-16 mt-6 max-w-screen-xl">
+            <BackToExplorerButton />
+          </LayoutContainer>
+
+          <LayoutHeadline className="max-w-screen-xl pt-12">
+            <GuildPageImageAndName />
+
+            <div className="ml-auto flex gap-2">
+              {!isMember && <JoinButton />}
+              {isAdmin && isDetailed ? (
+                <DynamicAddSolutionsAndEditGuildButton />
               ) : (
-                <DynamicAddRewardButton />
+                isMember && <DynamicRecheckAccessesAndLeaveButton />
               )}
-            </HStack>
-          </Tabs>
-        )}
+            </div>
+          </LayoutHeadline>
 
-        <Collapse in={showAccessHub} unmountOnExit>
+          {(description || Object.keys(socialLinks ?? {}).length > 0) && (
+            <LayoutContainer className="mt-6 max-w-screen-xl font-semibold">
+              {description && parseDescription(description)}
+              {Object.keys(socialLinks ?? {}).length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  {Object.entries(socialLinks ?? {}).map(([type, link]) => {
+                    const prettyLink = link
+                      .replace(/(http(s)?:\/\/)*(www\.)*/i, "")
+                      .replace(/\?.*/, "") // trim query params
+                      .replace(/\/+$/, "") // trim ending slash
+
+                    return (
+                      <div key={type} className="flex items-center gap-1.5">
+                        <SocialIcon type={type as SocialLinkKey} size="sm" />
+                        <Anchor
+                          href={link?.startsWith("http") ? link : `https://${link}`}
+                          className="font-semibold text-banner-foreground text-sm"
+                          target="_blank"
+                        >
+                          {prettyLink}
+                        </Anchor>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </LayoutContainer>
+          )}
+        </LayoutHero>
+
+        <LayoutMain className="-top-16 flex max-w-screen-xl flex-col items-start gap-8">
           <AccessHub />
-        </Collapse>
 
-        <Section
-          title={(showAccessHub || showOnboarding) && "Roles"}
-          titleRightElement={
-            isAdmin &&
-            (showAccessHub || showOnboarding) && (
-              <Box my="-2 !important" ml="auto !important">
-                <DynamicAddAndOrderRoles setIsStuck={setIsAddRoleStuck} />
-              </Box>
-            )
-          }
-          mb="10"
-        >
-          {renderedRoles.length ? (
-            <RequirementErrorConfigProvider>
-              <Stack ref={rolesEl} spacing={4}>
-                {/* Custom logic for Chainlink */}
-                {(isAdmin || guildId !== 16389) &&
-                  activePoaps.map((poap) => (
-                    <PoapRoleCard key={poap?.id} guildPoap={poap} />
-                  ))}
-                {renderedRoles.map((role) => (
-                  <RoleCard key={role.id} role={role} />
-                ))}
-              </Stack>
-            </RequirementErrorConfigProvider>
-          ) : (
-            <DynamicNoRolesAlert />
-          )}
+          <Section
+            titleRightElement={isAdmin ? <DynamicAddAndOrderRoles /> : undefined}
+          >
+            <Roles />
+          </Section>
 
-          {roles?.length > renderedRolesCount && (
-            <Center pt={6}>
-              <Spinner />
-            </Center>
-          )}
+          {isAdmin && <DynamicActiveStatusUpdates />}
+        </LayoutMain>
 
-          {!!expiredPoaps?.length && (
-            <Box>
-              <Button
-                variant="link"
-                size="sm"
-                fontWeight="bold"
-                color="gray"
-                rightIcon={
-                  <Icon
-                    as={CaretDown}
-                    transform={isExpiredRolesOpen && "rotate(-180deg)"}
-                    transition="transform .3s"
-                  />
-                }
-                onClick={onExpiredRolesToggle}
-              >
-                {capitalize(
-                  `${isExpiredRolesOpen ? "" : "view "} ${
-                    expiredPoaps?.length
-                  } expired role${expiredPoaps?.length > 1 ? "s" : ""}`
-                )}
-              </Button>
-              <Collapse
-                in={isExpiredRolesOpen}
-                style={{ padding: "6px", margin: "-6px" }}
-                unmountOnExit
-              >
-                <Stack spacing={4} pt="3">
-                  {expiredPoaps.map((poap) => (
-                    <PoapRoleCard key={poap?.id} guildPoap={poap} />
-                  ))}
-                </Stack>
-              </Collapse>
-            </Box>
-          )}
-        </Section>
-
-        {(showMembers || isAdmin) && (
-          <>
-            <Divider my={10} />
-            <Section
-              title="Members"
-              titleRightElement={
-                <HStack justifyContent="space-between" w="full" my="-2 !important">
-                  <Tag maxH={6} pt={0.5}>
-                    <TagLeftIcon as={Users} />
-                    {isLoading ? (
-                      <Spinner size="xs" />
-                    ) : (
-                      new Intl.NumberFormat("en", { notation: "compact" }).format(
-                        memberCount ?? 0
-                      ) ?? 0
-                    )}
-                  </Tag>
-                  {isAdmin && <DynamicMembersExporter />}
-                </HStack>
-              }
-            >
-              <Box>
-                {isAdmin && <DynamicActiveStatusUpdates />}
-                {showMembers ? (
-                  <>
-                    <Members members={members} />
-                    {/* Temporary until the BE returns members again  */}
-                    <Text mt="6" colorScheme={"gray"}>
-                      <Icon as={Info} mr="2" mb="-2px" />
-                      Members are temporarily hidden, only admins are shown
-                    </Text>
-                  </>
-                ) : (
-                  <Text>Members are hidden</Text>
-                )}
-              </Box>
-            </Section>
-          </>
-        )}
+        <LayoutFooter />
       </Layout>
-    </DynamicOnboardingProvider>
+
+      {isAdmin && <DynamicDiscordBotPermissionsChecker />}
+    </>
   )
 }
 
@@ -359,6 +176,16 @@ type Props = {
 
 const GuildPageWrapper = ({ fallback }: Props): JSX.Element => {
   const guild = useGuild()
+
+  useEffect(() => {
+    if (!guild?.id) return
+
+    addIntercomSettings({
+      guildId: guild.id,
+      featureFlags: guild.featureFlags?.toString(),
+      memberCount: guild.memberCount,
+    })
+  }, [guild])
 
   if (!fallback) {
     if (guild.isLoading)
@@ -376,14 +203,18 @@ const GuildPageWrapper = ({ fallback }: Props): JSX.Element => {
 
   return (
     <>
-      <LinkPreviewHead
-        path={fallback ? Object.values(fallback)[0].urlName : guild.urlName}
-      />
+      <LinkPreviewHead path={Object.values(fallback)[0].urlName} />
       <Head>
-        <title>{fallback ? Object.values(fallback)[0].name : guild.name}</title>
+        <title>{Object.values(fallback)[0].name}</title>
+        <meta property="og:title" content={Object.values(fallback)[0].name} />
+        <link
+          rel="shortcut icon"
+          href={Object.values(fallback)[0].imageUrl ?? "/guild-icon.png"}
+        />
+        <meta name="description" content={Object.values(fallback)[0].description} />
         <meta
-          property="og:title"
-          content={fallback ? Object.values(fallback)[0].name : guild.name}
+          property="og:description"
+          content={Object.values(fallback)[0].description}
         />
       </Head>
       <SWRConfig value={fallback && { fallback }}>
@@ -400,7 +231,7 @@ const GuildPageWrapper = ({ fallback }: Props): JSX.Element => {
 }
 
 const getStaticProps: GetStaticProps = async ({ params }) => {
-  const endpoint = `/guild/${params.guild?.toString()}`
+  const endpoint = `/v2/guilds/guild-page/${params.guild?.toString()}`
 
   const data = await fetcher(endpoint).catch((_) => ({}))
 
@@ -409,6 +240,12 @@ const getStaticProps: GetStaticProps = async ({ params }) => {
       props: {},
       revalidate: 300,
     }
+
+  const requirementsFallbackData: Record<string, Requirement[]> = {}
+  data.roles.forEach((role) => {
+    requirementsFallbackData[`/v2/guilds/${data.id}/roles/${role.id}/requirements`] =
+      role.requirements
+  })
 
   /**
    * Removing members and requirements, so they're not included in the SSG source
@@ -420,12 +257,13 @@ const getStaticProps: GetStaticProps = async ({ params }) => {
     role.members = []
     role.requirements = []
   })
+  filteredData.isFallback = true
 
   return {
     props: {
       fallback: {
         [endpoint]: filteredData,
-        [unstable_serialize([endpoint, { method: "GET", body: {} }])]: filteredData,
+        ...requirementsFallbackData,
       },
     },
     revalidate: 300,
@@ -440,7 +278,7 @@ const getStaticPaths: GetStaticPaths = async () => {
         }))
       : []
 
-  const paths = await fetcher(`/guild?`).then(mapToPaths)
+  const paths = await fetcher(`/v2/guilds`).then(mapToPaths)
 
   return {
     paths,

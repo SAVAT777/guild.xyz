@@ -1,36 +1,57 @@
 import useGuild from "components/[guild]/hooks/useGuild"
-import useGateables from "hooks/useGateables"
 import useShowErrorToast from "hooks/useShowErrorToast"
-import { SignedValdation, useSubmitWithSign } from "hooks/useSubmit"
+import { SignedValidation, useSubmitWithSign } from "hooks/useSubmit"
+import { UseSubmitOptions } from "hooks/useSubmit/types"
 import useToast from "hooks/useToast"
 import fetcher from "utils/fetcher"
 
-const useRemoveGuildPlatform = (guildPlatformId: number) => {
-  const { id, guildPlatforms, mutateGuild } = useGuild()
+const useRemoveGuildPlatform = (
+  guildPlatformId: number,
+  { onSuccess, onError }: UseSubmitOptions<any> = {}
+) => {
+  const { id, mutateGuild } = useGuild()
   const toast = useToast()
   const showErrorToast = useShowErrorToast()
-  const { mutate: mutateGateables } = useGateables(
-    guildPlatforms?.find((gp) => gp.id === guildPlatformId)?.platformId
-  )
 
-  const submit = async (signedValidation: SignedValdation) =>
-    fetcher(`/guild/${id}/platform/${guildPlatformId}`, {
+  const submit = async (signedValidation: SignedValidation) =>
+    fetcher(`/v2/guilds/${id}/guild-platforms/${guildPlatformId}`, {
       method: "DELETE",
       ...signedValidation,
     })
 
   return useSubmitWithSign<any>(submit, {
     forcePrompt: true,
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast({
-        title: `Platform removed!`,
+        title: "Reward removed!",
         status: "success",
       })
 
-      mutateGuild()
-      mutateGateables()
+      mutateGuild(
+        (prevGuild) => ({
+          ...prevGuild,
+          guildPlatforms:
+            prevGuild.guildPlatforms?.filter(
+              (prevGuildPlatform) => prevGuildPlatform.id !== guildPlatformId
+            ) ?? [],
+          roles:
+            prevGuild.roles?.map((prevRole) => ({
+              ...prevRole,
+              rolePlatforms:
+                prevRole.rolePlatforms?.filter(
+                  (prevRolePlatform) =>
+                    prevRolePlatform.guildPlatformId !== guildPlatformId
+                ) ?? [],
+            })) ?? [],
+        }),
+        { revalidate: false }
+      )
+      onSuccess?.(res)
     },
-    onError: (error) => showErrorToast(error),
+    onError: (error) => {
+      showErrorToast(error)
+      onError?.(error)
+    },
   })
 }
 

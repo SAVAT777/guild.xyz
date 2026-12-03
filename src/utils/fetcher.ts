@@ -1,33 +1,12 @@
-import { Web3Provider } from "@ethersproject/providers"
-import { useWeb3React } from "@web3-react/core"
-import { pushToIntercomSetting } from "components/_app/IntercomProvider"
-import useKeyPair from "hooks/useKeyPair"
-import { sign } from "hooks/useSubmit"
-import { SignProps } from "hooks/useSubmit/useSubmit"
-import useTimeInaccuracy from "hooks/useTimeInaccuracy"
+import { env } from "env"
+import { FuelSignProps, SignProps } from "hooks/useSubmit/types"
+import { fuelSign } from "hooks/useSubmit/utils"
+import { sign } from "hooks/useSubmit/utils"
+import { pushToIntercomSetting } from "./intercom"
 
 const SIG_HEADER_NAME = "x-guild-sig"
 const PARAMS_HEADER_NAME = "x-guild-params"
 const AUTH_FLAG_HEADER_NAME = "x-guild-auth-location"
-
-/**
- * Temporary, so we can test out different v2 endpoints locally by just changing them
- * here, as we're going to be using a mix of v1 and v2 endpoints for some time
- */
-const v2Replacer = (endpoint: string, options: Record<string, any>) => {
-  // if (options.method?.toLowerCase() === "post" && endpoint.includes("/v1/guild")) {
-  //   return endpoint.replace("/v1/guild", "/v2/guild/with-roles")
-  // }
-  // if (options.method?.toLowerCase() === "get" && endpoint.includes("/v1/guild/")) {
-  //   return endpoint.replace("/v1/guild/", "/v2/guild/guild-page/")
-  // }
-
-  if (endpoint.startsWith(`${process.env.NEXT_PUBLIC_API}/guild?`)) {
-    return endpoint.replace("/v1/", "/v2/").replace("/guild?", "/guilds?")
-  }
-
-  return endpoint
-}
 
 const fetcher = async (
   resource: string,
@@ -35,7 +14,7 @@ const fetcher = async (
 ) => {
   const isGuildApiCall = !resource.startsWith("http") && !resource.startsWith("/api")
 
-  const api = isGuildApiCall ? process.env.NEXT_PUBLIC_API : ""
+  const api = isGuildApiCall ? env.NEXT_PUBLIC_API : ""
 
   const options = {
     ...(body || signedPayload
@@ -76,33 +55,53 @@ const fetcher = async (
     }
   }
 
-  const endpoint = isGuildApiCall
-    ? v2Replacer(`${api}${resource}`, options)
-    : `${api}${resource}`
+  const endpoint = `${api}${resource}`.replace("/v1/v2/", "/v2/")
 
   return fetch(endpoint, options).then(async (response: Response) => {
-    const res = await response.json?.()
+    const contentType = response.headers.get("content-type")
+
+    // Return raw response for binary content types
+    if (
+      contentType?.includes("application/pdf") ||
+      contentType?.includes("application/octet-stream")
+    ) {
+      if (!response.ok) {
+        return Promise.reject(response)
+      }
+      return response.blob()
+    }
+
+    // Handle JSON and text responses as before
+    const res =
+      contentType?.includes("json") || resource.endsWith(".json")
+        ? await response.json?.()
+        : await response.text()
 
     if (!response.ok) {
       if (
-        res?.message === "Invalid or expired timestamp!" ||
-        res?.message ===
+        res?.errors?.[0]?.msg === "Invalid or expired timestamp!" ||
+        res?.errors?.[0]?.msg ===
           "Invalid timestamp! The creation of timestamp too far in future!"
       ) {
         window.localStorage.setItem("shouldFetchTimestamp", "true")
         location?.reload()
       }
 
-      if (isGuildApiCall) {
+      if (isGuildApiCall || resource.includes(env.NEXT_PUBLIC_API)) {
         const error = res.errors?.[0]
+
         const errorMsg = error
-          ? `${error.msg}${error.param ? ` : ${error.param}` : ""}`
+          ? `${error.msg}${error.param ? `: ${error.param}` : ""}`
           : res
 
         const correlationId = response.headers.get("X-Correlation-ID")
         if (correlationId) pushToIntercomSetting("correlationId", correlationId)
 
-        return Promise.reject(errorMsg)
+        // Some validators may return res.message, so we can't use res.errors.[0].msg in every case
+        return Promise.reject({
+          error: typeof errorMsg !== "string" ? errorMsg?.message : errorMsg,
+          correlationId,
+        })
       }
 
       return Promise.reject(res)
@@ -124,7 +123,7 @@ const fetcherWithSign = async (
     forcePrompt?: boolean
   },
   resource: string,
-  { body, ...rest }: Record<string, any> = {}
+  { body = {}, ...rest }: Record<string, any> = {}
 ) => {
   const [signedPayload, validation] = await sign({
     forcePrompt: false,
@@ -135,27 +134,21 @@ const fetcherWithSign = async (
   return fetcher(resource, { signedPayload, validation, ...rest })
 }
 
-const useFetcherWithSign = () => {
-  const { account, chainId, provider } = useWeb3React<Web3Provider>()
-  const { keyPair } = useKeyPair()
-  const timeInaccuracy = useTimeInaccuracy()
+const fuelFetcherWithSign = async (
+  signProps: Omit<FuelSignProps, "payload" | "forcePrompt"> & {
+    forcePrompt?: boolean
+  },
+  resource: string,
+  { body = {}, ...rest }: Record<string, any> = {}
+) => {
+  const [signedPayload, validation] = await fuelSign({
+    forcePrompt: false,
+    ...signProps,
+    payload: JSON.stringify(body),
+  })
 
-  return (props) => {
-    const [resource, { signOptions, ...options }] = props
-    return fetcherWithSign(
-      {
-        address: account,
-        chainId: chainId.toString(),
-        provider,
-        keyPair,
-        ts: Date.now() + timeInaccuracy,
-        ...signOptions,
-      },
-      resource,
-      options
-    )
-  }
+  return fetcher(resource, { signedPayload, validation, ...rest })
 }
 
-export { fetcherWithSign, useFetcherWithSign, fetcherForSWR }
+export { fetcherForSWR, fetcherWithSign, fuelFetcherWithSign }
 export default fetcher

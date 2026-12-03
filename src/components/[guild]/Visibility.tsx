@@ -1,30 +1,52 @@
-import { Tag, TagLabel, TagLeftIcon, TagProps, Tooltip } from "@chakra-ui/react"
-import { Visibility as VisibilityType } from "types"
-import { visibilityData } from "./SetVisibility"
+import { Badge, BadgeProps } from "@/components/ui/Badge"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipPortal,
+  TooltipTrigger,
+} from "@/components/ui/Tooltip"
+import { cn } from "@/lib/utils"
+import { Visibility as VisibilityType } from "@guildxyz/types"
+import useVisibilityTooltipLabel from "./SetVisibility/hooks/useVisibilityTooltipLabel"
+import { VISIBILITY_DATA } from "./SetVisibility/visibilityData"
 
-type Props = { entityVisibility: VisibilityType; showTagLabel?: boolean } & TagProps
+interface Props extends BadgeProps {
+  entityVisibility: VisibilityType
+  visibilityRoleId: number | null
+}
 
-const Visibility = ({ entityVisibility, showTagLabel, ...tagProps }: Props) => {
-  const VisibilityIcon = visibilityData[entityVisibility].Icon
+const Visibility = ({
+  entityVisibility,
+  visibilityRoleId,
+  className,
+  ...badgeProps
+}: Props) => {
+  const VisibilityIcon = VISIBILITY_DATA[entityVisibility].Icon
 
-  if (entityVisibility === VisibilityType.PUBLIC) return null
+  const label = useVisibilityTooltipLabel(entityVisibility, visibilityRoleId)
+
+  if (entityVisibility === "PUBLIC") return null
 
   return (
-    <Tooltip
-      label={`${visibilityData[entityVisibility].title}: ${visibilityData[entityVisibility].description}`}
-    >
-      <Tag
-        bg={showTagLabel ? undefined : "unset"}
-        color={showTagLabel ? undefined : "gray"}
-        {...tagProps}
-      >
-        <TagLeftIcon as={VisibilityIcon} boxSize={3.5} />
-        {showTagLabel && (
-          <TagLabel>{visibilityData[entityVisibility].title}</TagLabel>
-        )}
-      </Tag>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge
+          tabIndex={0}
+          className={cn("cursor-default", className)}
+          {...badgeProps}
+        >
+          <VisibilityIcon weight="bold" />
+          <span>{VISIBILITY_DATA[entityVisibility].title}</span>
+        </Badge>
+      </TooltipTrigger>
+
+      <TooltipPortal>
+        <TooltipContent className="max-w-[80vw] text-left sm:max-w-max">
+          {label}
+        </TooltipContent>
+      </TooltipPortal>
     </Tooltip>
   )
 }
 
-export default Visibility
+export { Visibility }

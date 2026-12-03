@@ -1,27 +1,25 @@
+import { useYourGuilds } from "@/hooks/useYourGuilds"
 import useGuild from "components/[guild]/hooks/useGuild"
 import useMatchMutate from "hooks/useMatchMutate"
 import useShowErrorToast from "hooks/useShowErrorToast"
-import { SignedValdation, useSubmitWithSign } from "hooks/useSubmit"
+import { SignedValidation, useSubmitWithSign } from "hooks/useSubmit"
 import useToast from "hooks/useToast"
 import { useRouter } from "next/router"
-import { useFormContext } from "react-hook-form"
+import { GuildBase } from "types"
 import fetcher from "utils/fetcher"
 
-type Data = {
-  removePlatformAccess?: boolean
-}
-
 const useDeleteGuild = () => {
-  const { reset } = useFormContext()
-  const matchMutate = useMatchMutate()
   const toast = useToast()
   const showErrorToast = useShowErrorToast()
   const router = useRouter()
 
+  const { mutate: mutateYourGuilds } = useYourGuilds()
+  const matchMutate = useMatchMutate()
+
   const guild = useGuild()
 
-  const submit = async (signedValidation: SignedValdation) =>
-    fetcher(`/guild/${guild.id}`, {
+  const submit = async (signedValidation: SignedValidation) =>
+    fetcher(`/v2/guilds/${guild.id}`, {
       method: "DELETE",
       ...signedValidation,
     })
@@ -34,10 +32,14 @@ const useDeleteGuild = () => {
         status: "success",
       })
 
-      matchMutate(/^\/guild\/address\//)
-      matchMutate(/^\/guild\?order/)
-
-      reset()
+      mutateYourGuilds((prev) => mutateGuildsCache(prev, guild.id), {
+        revalidate: false,
+      })
+      matchMutate<GuildBase[]>(
+        /\/guilds\?order/,
+        (prev) => mutateGuildsCache(prev, guild.id),
+        { revalidate: false }
+      )
 
       router.push("/explorer")
     },
@@ -45,5 +47,8 @@ const useDeleteGuild = () => {
     forcePrompt: true,
   })
 }
+
+const mutateGuildsCache = (prev: GuildBase[], deletedGuildId: number) =>
+  prev?.filter((guild) => guild.id !== deletedGuildId)
 
 export default useDeleteGuild

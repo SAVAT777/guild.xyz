@@ -4,27 +4,27 @@ import {
   IconProps,
   MediumLogo,
   SpotifyLogo,
-  TwitterLogo,
   YoutubeLogo,
-} from "phosphor-react"
+} from "@phosphor-icons/react"
 import { ForwardRefExoticComponent, RefAttributes } from "react"
+import XLogo from "static/icons/x.svg"
 import MirrorLogo from "static/socialIcons/mirror.svg"
 import SubstackLogo from "static/socialIcons/substack.svg"
-import { SocialLinkKey } from "types"
+import { Rest, SocialLinkKey } from "types"
 
 type Size = "sm" | "md"
 
 type Props = {
   type: SocialLinkKey
   size?: Size
-}
+} & Rest
 
 const icons: Record<
   SocialLinkKey,
   ForwardRefExoticComponent<IconProps & RefAttributes<SVGSVGElement>> | string
 > = {
-  TWITTER: TwitterLogo,
-  LENS: "/requirementLogos/lens.png",
+  TWITTER: XLogo,
+  LENS: "/requirementLogos/lens.svg",
   YOUTUBE: YoutubeLogo,
   SPOTIFY: SpotifyLogo,
   MIRROR: MirrorLogo,
@@ -33,6 +33,8 @@ const icons: Record<
   SNAPSHOT: "/requirementLogos/snapshot.png",
   SOUND: "/requirementLogos/sound.png",
   WEBSITE: GlobeHemisphereEast,
+  GITHUB: "/platforms/github.png",
+  WARPCAST: "/img/warpcast.svg",
 }
 
 const colors: Record<SocialLinkKey, { bg: string; icon: string }> = {
@@ -46,6 +48,8 @@ const colors: Record<SocialLinkKey, { bg: string; icon: string }> = {
   SNAPSHOT: { bg: "white", icon: "#F3B04E" },
   SOUND: { bg: "black", icon: "white" },
   WEBSITE: { bg: "gray.900", icon: "white" },
+  GITHUB: { bg: "#202328", icon: "white" },
+  WARPCAST: { bg: "FARCASTER.500", icon: "white" },
 }
 const sizes: Record<Size, { bg: number; icon: number }> = {
   sm: {
@@ -58,8 +62,13 @@ const sizes: Record<Size, { bg: number; icon: number }> = {
   },
 }
 
-const SocialIcon = ({ type, size = "md" }: Props): JSX.Element => (
-  <Circle bgColor={colors[type].bg} color={colors[type].icon} size={sizes[size].bg}>
+const SocialIcon = ({ type, size = "md", ...rest }: Props): JSX.Element => (
+  <Circle
+    bgColor={colors[type].bg}
+    color={colors[type].icon}
+    size={sizes[size].bg}
+    {...rest}
+  >
     {typeof icons[type] === "string" ? (
       <Img boxSize={sizes[size].bg} src={icons[type] as string} />
     ) : (

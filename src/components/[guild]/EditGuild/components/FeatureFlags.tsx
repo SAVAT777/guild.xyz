@@ -5,11 +5,14 @@ import { SelectOption } from "types"
 import capitalize from "utils/capitalize"
 
 const FEATURE_FLAGS = [
-  "PURCHASE_REQUIREMENT",
-  "PAYMENT_REQUIREMENT",
   "TWITTER_EXTRA_REQUIREMENT",
-  "VISIBILITY",
   "GUILD_CREDENTIAL",
+  "CRM",
+  "GUILD_QUEUES",
+  "ERC20",
+  "PERIODIC_SYNC",
+  "ONGOING_ISSUES",
+  "PAYMENT_REQUIREMENT",
 ] as const
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number]
 
@@ -33,6 +36,7 @@ const FeatureFlags = (): JSX.Element => {
   return (
     <FormControl>
       <StyledSelect
+        menuPlacement={"top"}
         ref={ref}
         name={name}
         value={options.filter((option) => value?.includes(option.value))}
@@ -46,7 +50,7 @@ const FeatureFlags = (): JSX.Element => {
           )
         }}
         onBlur={onBlur}
-        chakraStyles={{ valueContainer: (base) => ({ ...base, py: 2 }) }}
+        chakraStyles={{ valueContainer: (base) => ({ ...base, py: 2, px: 3 }) }}
       />
     </FormControl>
   )

@@ -1,6 +1,6 @@
 import { FormControl, FormErrorMessage, FormLabel, Input } from "@chakra-ui/react"
 import { useFormContext, useFormState } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { RequirementFormProps } from "requirements/types"
 import parseFromObject from "utils/parseFromObject"
 
 const TwitterTextToInclude = ({ baseFieldPath }: RequirementFormProps) => {
@@ -16,6 +16,11 @@ const TwitterTextToInclude = ({ baseFieldPath }: RequirementFormProps) => {
         <Input
           {...register(`${baseFieldPath}.data.id`, {
             required: "This field if required",
+            validate: (value) => {
+              if (value.startsWith(" ")) return "Should not start with a space"
+              if (value.endsWith(" ")) return "Should not end with a space"
+              return true
+            },
           })}
         />
         <FormErrorMessage>

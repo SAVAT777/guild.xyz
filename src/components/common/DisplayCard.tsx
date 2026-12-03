@@ -1,15 +1,34 @@
-import { useColorMode } from "@chakra-ui/react"
 import Card from "components/common/Card"
-import { PropsWithChildren } from "react"
+import { PropsWithChildren, forwardRef } from "react"
 import { Rest } from "types"
 
-const DisplayCard = ({
-  children,
-  ...rest
-}: PropsWithChildren<Rest>): JSX.Element => {
-  const { colorMode } = useColorMode()
+export const DISPLAY_CARD_INTERACTIVITY_STYLES = {
+  _before: {
+    content: `""`,
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    bg: "gray.300",
+    opacity: 0,
+    transition: "opacity 0.2s",
+  },
+  _hover: {
+    _before: {
+      opacity: 0.1,
+    },
+  },
+  _active: {
+    _before: {
+      opacity: 0.17,
+    },
+  },
+  cursor: "pointer",
+}
 
-  return (
+const DisplayCard = forwardRef(
+  ({ children, ...rest }: PropsWithChildren<Rest>, ref): JSX.Element => (
     <Card
       role="group"
       position="relative"
@@ -17,34 +36,14 @@ const DisplayCard = ({
       py={{ base: 6, md: 7 }}
       w="full"
       h="full"
-      bg={colorMode === "light" ? "white" : "gray.700"}
       justifyContent="center"
-      _before={{
-        content: `""`,
-        position: "absolute",
-        top: 0,
-        bottom: 0,
-        left: 0,
-        right: 0,
-        bg: "gray.300",
-        opacity: 0,
-        transition: "opacity 0.2s",
-      }}
-      _hover={{
-        _before: {
-          opacity: 0.1,
-        },
-      }}
-      _active={{
-        _before: {
-          opacity: 0.17,
-        },
-      }}
+      ref={ref}
+      {...DISPLAY_CARD_INTERACTIVITY_STYLES}
       {...rest}
     >
       {children}
     </Card>
   )
-}
+)
 
 export default DisplayCard

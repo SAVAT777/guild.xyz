@@ -1,31 +1,31 @@
-import { Icon } from "@chakra-ui/react"
-import DataBlock from "components/[guild]/Requirements/components/DataBlock"
-import Requirement, {
+import { Robot } from "@phosphor-icons/react/dist/ssr"
+import {
+  Requirement,
   RequirementProps,
 } from "components/[guild]/Requirements/components/Requirement"
 import { useRequirementContext } from "components/[guild]/Requirements/components/RequirementContext"
-import { Robot } from "phosphor-react"
+import { DataBlock } from "components/common/DataBlock"
 import formatRelativeTimeFromNow from "utils/formatRelativeTimeFromNow"
 import CompleteCaptcha from "./components/CompleteCaptcha"
 
 const CaptchaRequirement = (props: RequirementProps): JSX.Element => {
   const requirement = useRequirementContext()
   const captchaAge =
-    requirement.data.maxAmount > 0 &&
+    requirement.data?.maxAmount > 0 &&
     formatRelativeTimeFromNow(requirement.data.maxAmount)
 
   return (
     <Requirement
-      image={<Icon as={Robot} boxSize={6} />}
+      image={<Robot weight="bold" className="size-6" />}
       footer={<CompleteCaptcha />}
       {...props}
     >
-      {"Complete a CAPTCHA"}
+      <span>Complete a CAPTCHA</span>
       {captchaAge && (
         <>
-          {` (valid until `}
+          <span>{" (valid until "}</span>
           <DataBlock>{captchaAge}</DataBlock>
-          {`)`}
+          <span>{")"}</span>
         </>
       )}
     </Requirement>

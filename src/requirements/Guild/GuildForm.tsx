@@ -1,13 +1,14 @@
 import { Divider, FormControl, FormLabel, Stack } from "@chakra-ui/react"
 import ControlledSelect from "components/common/ControlledSelect"
 import FormErrorMessage from "components/common/FormErrorMessage"
-import { useEffect } from "react"
-import { useFormContext, useFormState, useWatch } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { useFormContext, useWatch } from "react-hook-form"
+import GuildSelect from "requirements/common/GuildSelect"
+import { PROVIDER_TYPES } from "requirements/requirementProvidedValues"
+import { RequirementFormProps, RequirementType } from "requirements/types"
 import parseFromObject from "utils/parseFromObject"
 import GuildAdmin from "./components/GuildAdmin"
 import MinGuilds from "./components/MinGuilds"
-import Role from "./components/Role"
+import { Role, RoleRelative } from "./components/Role"
 import UserSince from "./components/UserSince"
 
 const guildRequirementTypes = [
@@ -15,6 +16,11 @@ const guildRequirementTypes = [
     label: "Have a role",
     value: "GUILD_ROLE",
     GuildRequirement: Role,
+  },
+  {
+    label: "Have a role (relative)",
+    value: "GUILD_ROLE_RELATIVE",
+    GuildRequirement: RoleRelative,
   },
   {
     label: "Account age",
@@ -31,23 +37,39 @@ const guildRequirementTypes = [
     value: "GUILD_ADMIN",
     GuildRequirement: GuildAdmin,
   },
+  {
+    label: "Be a guild member",
+    value: "GUILD_MEMBER",
+    GuildRequirement: GuildSelect,
+  },
 ]
 
-const GuildForm = ({ baseFieldPath }: RequirementFormProps): JSX.Element => {
+const GuildForm = ({
+  baseFieldPath,
+  field,
+  providerTypesOnly,
+}: RequirementFormProps): JSX.Element => {
   const type = useWatch({ name: `${baseFieldPath}.type` })
 
-  const { errors, touchedFields } = useFormState()
-  const { resetField } = useFormContext()
+  const {
+    resetField,
+    formState: { errors },
+  } = useFormContext()
 
   const selected = guildRequirementTypes.find((reqType) => reqType.value === type)
+  const isEditMode = !!field?.id
 
-  useEffect(() => {
-    if (!touchedFields?.data) return
+  const resetDataFields = () => {
     resetField(`${baseFieldPath}.data.guildId`)
     resetField(`${baseFieldPath}.data.roleId`)
     resetField(`${baseFieldPath}.data.minAmount`)
+    resetField(`${baseFieldPath}.data.maxAmount`)
     resetField(`${baseFieldPath}.data.creationDate`)
-  }, [type])
+  }
+
+  const options = guildRequirementTypes.filter((el) =>
+    providerTypesOnly ? PROVIDER_TYPES.includes(el.value as RequirementType) : true
+  )
 
   return (
     <Stack spacing={4} alignItems="start">
@@ -59,7 +81,9 @@ const GuildForm = ({ baseFieldPath }: RequirementFormProps): JSX.Element => {
         <ControlledSelect
           name={`${baseFieldPath}.type`}
           rules={{ required: "It's required to select a type" }}
-          options={guildRequirementTypes}
+          options={options}
+          afterOnChange={resetDataFields}
+          isDisabled={isEditMode}
         />
 
         <FormErrorMessage>

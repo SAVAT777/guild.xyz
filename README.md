@@ -1,30 +1,54 @@
-# Guild.xyz interface
+# Guild.xyz
 
-Open source interface for Guild.xyz -- a tool for platformless membership management.
+[![Code check](https://github.com/guildxyz/guild.xyz/actions/workflows/code-check.yml/badge.svg)](https://github.com/guildxyz/guild.xyz/actions/workflows/code-check.yml)
+
+Guild.xyz is where a community decides who gets what. You set the rules once, and Guild checks every member's wallets and social accounts against them and keeps their access up to date: Discord roles, Telegram groups, points, gated pages and more.
+
+- Token-gate a Discord server: [guide](https://guild.xyz/docs/guides/token-gate-discord)
+- Token-gate a Telegram group: [guide](https://guild.xyz/docs/guides/token-gate-telegram)
+- Points and leaderboards: [guide](https://guild.xyz/docs/guides/points-and-leaderboards)
+- Quests and campaigns: [guide](https://guild.xyz/docs/guides/quests-and-campaigns)
+- Manage a guild from an AI agent such as Claude, through the MCP server at `https://mcp.guild.xyz/mcp`: [docs](https://guild.xyz/docs/agents)
+
+Discord and Telegram gating are on the Free plan. Token and NFT requirements work on 50 EVM mainnets.
 
 - Website: [guild.xyz](https://guild.xyz)
-- Docs: [docs.guild.xyz](https://docs.guild.xyz/)
-- Twitter: [@Guildxyz](https://twitter.com/guildxyz)
-- Discord: [Guild.xyz](https://discord.gg/guildxyz)
+- Docs: [guild.xyz/docs](https://guild.xyz/docs)
+- Pricing: [guild.xyz/pricing](https://guild.xyz/pricing)
+- X: [@guildxyz](https://x.com/guildxyz)
+- Discord: [Guild.xyz](https://discord.gg/KUkghUdk2G)
+
+## About this repository
+
+This repository holds an earlier version of the Guild.xyz web interface (React and Next.js). The current app is developed elsewhere; the notes below describe this codebase.
 
 ## Key dependencies overview
 
 - Framework
   - React with Next.js
 - Styling:
-  - Chakra UI
+  - Chakra UI (migration to Tailwind CSS and Radix UI in progress)
   - Phosphor icons
   - Framer motion
 - State management:
   - SWR for fetching and caching
   - React Hook Form for form state
-- Web3 stuff:
-  - ethers.js
-  - web3-react for connection management
+  - jotai for custom, simple global state
+- Testing:
+  - Storybook - [live deployment](https://guildxyz.github.io/guild.xyz)
+  - Playwright
+- Web3 related:
+  - viem
+  - wagmi for connection management
+- Data visualization, graphics:
+  - visx
+  - threejs
 - Deployment:
   - Vercel
-- Monitoring:
+- Product analytics:
   - PostHog
+- Error monitoring:
+  - BugSnag
 
 ## Development
 
@@ -32,8 +56,12 @@ Open source interface for Guild.xyz -- a tool for platformless membership manage
 
 1. `npm i`
 2. `npm run dev`
+3. If you don't have the secret environment variables, copy the `.env.example` as `.env.local`.
 
 Open [http://localhost:3000](http://localhost:3000) in your browser to see the result.
+
+> [!WARNING]
+> We've recently turned on `strict` and `strictNullChecks` tsconfig options, and decided to gradually fix the related TypeScript issues. The pre-commit hook will ignore these, but it is expected that you'll see different issues during local development. Feel free to open a PR if you fix some of them. :wink:
 
 #### For Windows users
 

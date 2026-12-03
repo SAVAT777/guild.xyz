@@ -11,10 +11,10 @@ import {
   Text,
   useDisclosure,
 } from "@chakra-ui/react"
+import useGuild from "components/[guild]/hooks/useGuild"
 import Button from "components/common/Button"
 import FormErrorMessage from "components/common/FormErrorMessage"
 import { Modal } from "components/common/Modal"
-import useGuild from "components/[guild]/hooks/useGuild"
 import useToast from "hooks/useToast"
 import { useState } from "react"
 import useTransferOwnership from "./hooks/useTransferOwnership"
@@ -25,7 +25,7 @@ const TransferOwnership = () => {
   return (
     <>
       <Button size="xs" variant="ghost" borderRadius={"lg"} onClick={onOpen}>
-        <Text colorScheme={"gray"}>Transfer ownership</Text>
+        Transfer ownership
       </Button>
       <TransferOwnershipModal isOpen={isOpen} onClose={onClose} />
     </>
@@ -44,36 +44,39 @@ const TransferOwnershipModal = ({ isOpen, onClose }) => {
     onClose()
   }
 
-  const onSuccess = (res) => {
-    toast({
-      title: "Owner successfully changed!",
-      status: "success",
-    })
-    handleClose()
-    mutateGuild(
-      (oldData) => {
-        const newAdmins = oldData.admins.map((admin) => ({
-          ...admin,
-          isOwner: admin.id === res.id,
-        }))
-        if (newAdmins.every((admin) => admin.isOwner === false)) newAdmins.push(res)
-        return {
-          ...oldData,
-          admins: newAdmins,
-        }
-      },
-      { revalidate: false }
-    )
-  }
-
-  const { onSubmit, isLoading, signLoadingText } = useTransferOwnership({
-    onSuccess,
+  const { onSubmit, isLoading } = useTransferOwnership({
+    onSuccess: (res) => {
+      toast({
+        title: "Owner successfully changed!",
+        status: "success",
+      })
+      mutateGuild(
+        (oldData) => {
+          const newAdmins = oldData.admins.map((admin) => ({
+            ...admin,
+            isOwner: admin.id === res.userId,
+          }))
+          if (newAdmins.every((admin) => admin.isOwner === false))
+            newAdmins.push({
+              id: res.userId,
+              address: newOwner.toLowerCase(),
+              isOwner: res.isOwner,
+            })
+          return {
+            ...oldData,
+            admins: newAdmins,
+          }
+        },
+        { revalidate: false }
+      )
+      handleClose()
+    },
   })
 
   const isValidAddress = ADDRESS_REGEX.test(newOwner)
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} colorScheme="dark">
+    <Modal isOpen={isOpen} onClose={onClose} colorScheme="dark">
       <ModalOverlay />
       <ModalContent>
         <ModalHeader pb="3">Transfer ownership</ModalHeader>
@@ -102,7 +105,7 @@ const TransferOwnershipModal = ({ isOpen, onClose }) => {
               onClick={() => onSubmit({ to: newOwner })}
               colorScheme="red"
               isLoading={isLoading}
-              loadingText={signLoadingText}
+              loadingText={"Loading"}
               isDisabled={!isValidAddress}
             >
               Transfer ownership

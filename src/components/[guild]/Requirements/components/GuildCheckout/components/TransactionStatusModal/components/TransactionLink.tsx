@@ -1,24 +1,23 @@
-import { Icon, Link, Text } from "@chakra-ui/react"
-import { useWeb3React } from "@web3-react/core"
-import { Chains, RPC } from "connectors"
-import { ArrowSquareOut } from "phosphor-react"
-import { useGuildCheckoutContext } from "../../GuildCheckoutContex"
+import { Anchor } from "@/components/ui/Anchor"
+import { useChainId } from "wagmi"
+import { CHAIN_CONFIG, Chains } from "wagmiConfig/chains"
+import { useTransactionStatusContext } from "../../TransactionStatusContext"
 
 const TransactionLink = (): JSX.Element => {
-  const { chainId } = useWeb3React()
-  const { txHash } = useGuildCheckoutContext()
+  const chainId = useChainId()
+  const { txHash } = useTransactionStatusContext()
 
   return (
-    <Text mb={6} colorScheme="gray">
-      <Link
-        isExternal
-        href={`${RPC[Chains[chainId]].blockExplorerUrls[0]}/tx/${txHash}`}
-      >
-        View on block explorer
-        <Icon ml={1} as={ArrowSquareOut} />
-      </Link>
-    </Text>
+    <Anchor
+      showExternal
+      target="_blank"
+      href={`${CHAIN_CONFIG[Chains[chainId]].blockExplorerUrl}/tx/${txHash}`}
+      variant="muted"
+      className="mb-6"
+    >
+      View on block explorer
+    </Anchor>
   )
 }
 
-export default TransactionLink
+export { TransactionLink }

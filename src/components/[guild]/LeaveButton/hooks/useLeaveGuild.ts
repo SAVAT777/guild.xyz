@@ -1,26 +1,26 @@
-import { useWeb3React } from "@web3-react/core"
+import { useYourGuilds } from "@/hooks/useYourGuilds"
 import useGuild from "components/[guild]/hooks/useGuild"
-import useMemberships from "components/explorer/hooks/useMemberships"
-import useMatchMutate from "hooks/useMatchMutate"
+import useMembership from "components/explorer/hooks/useMembership"
 import useShowErrorToast from "hooks/useShowErrorToast"
-import { SignedValdation, useSubmitWithSign } from "hooks/useSubmit"
+import { SignedValidation, useSubmitWithSign } from "hooks/useSubmit"
 import useToast from "hooks/useToast"
 import fetcher from "utils/fetcher"
 
-type Data = {
-  guildId: number
-}
 type Response = any
 
-const useLeaveGuild = () => {
-  const { account } = useWeb3React()
+const useLeaveGuild = (onSuccess?: () => void) => {
   const toast = useToast()
   const showErrorToast = useShowErrorToast()
-  const matchMutate = useMatchMutate()
-  const { mutate } = useMemberships()
+  const { mutate: mutateMembership } = useMembership()
+  const { mutate: mutateYourGuilds } = useYourGuilds()
+
+  /**
+   * Since we have a leave button only on the guild page, it's safe to retrieve the
+   * Guild ID from the useGuild hook instead of the params passed to onSubmit
+   */
   const { id } = useGuild()
 
-  const submit = (signedValidation: SignedValdation): Promise<Response> =>
+  const submit = (signedValidation: SignedValidation): Promise<Response> =>
     fetcher(`/user/leaveGuild`, signedValidation)
 
   return useSubmitWithSign<Response>(submit, {
@@ -30,10 +30,15 @@ const useLeaveGuild = () => {
         status: "success",
       })
 
-      mutate((prev) => prev.filter(({ guildId }) => guildId !== id), {
+      mutateMembership(undefined, {
         revalidate: false,
       })
-      matchMutate(/^\/guild\/address\//)
+      mutateYourGuilds(
+        (prevValue) => prevValue?.filter((guild) => guild.id !== id),
+        { revalidate: false }
+      )
+
+      onSuccess?.()
     },
     onError: (error) => showErrorToast(error),
   })

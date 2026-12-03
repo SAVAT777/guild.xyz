@@ -1,35 +1,21 @@
-import { IconButton, useDisclosure } from "@chakra-ui/react"
-import OnboardingMarker from "components/common/OnboardingMarker"
-import { GearSix } from "phosphor-react"
-import EditGuildDrawer from "./EditGuildDrawer"
+import { ButtonProps, IconButton, Tooltip } from "@chakra-ui/react"
+import { SlidersHorizontal } from "@phosphor-icons/react"
+import { useRouter } from "next/router"
+import useGuild from "../hooks/useGuild"
 
-const EditGuildButton = (): JSX.Element => {
-  const {
-    isOpen: isEditGuildOpen,
-    onOpen: onEditGuildOpen,
-    onClose: onEditGuildClose,
-  } = useDisclosure()
+const EditGuildButton = (props: ButtonProps): JSX.Element => {
+  const router = useRouter()
+  const { urlName } = useGuild()
 
   return (
-    <>
-      <OnboardingMarker step={1}>
-        <IconButton
-          icon={<GearSix />}
-          aria-label="Edit Guild"
-          minW={"44px"}
-          rounded="full"
-          colorScheme="alpha"
-          onClick={onEditGuildOpen}
-        />
-      </OnboardingMarker>
-
-      <EditGuildDrawer
-        {...{
-          isOpen: isEditGuildOpen,
-          onClose: onEditGuildClose,
-        }}
+    <Tooltip label="Admin dashboard" hasArrow>
+      <IconButton
+        icon={<SlidersHorizontal />}
+        aria-label="Edit Guild"
+        onClick={() => router.push(`/${urlName}/dashboard`)}
+        {...props}
       />
-    </>
+    </Tooltip>
   )
 }
 

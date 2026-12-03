@@ -1,127 +1,59 @@
 import {
   FormControl,
-  FormHelperText,
   FormLabel,
   InputGroup,
   InputLeftElement,
+  Stack,
 } from "@chakra-ui/react"
 import useGuild from "components/[guild]/hooks/useGuild"
 import ControlledSelect from "components/common/ControlledSelect"
 import FormErrorMessage from "components/common/FormErrorMessage"
 import OptionImage from "components/common/StyledSelect/components/CustomSelectOption/components/OptionImage"
-import useDebouncedState from "hooks/useDebouncedState"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo } from "react"
 import { useFormContext, useWatch } from "react-hook-form"
-import { Guild } from "types"
 import parseFromObject from "utils/parseFromObject"
-import useGuilds from "../hooks/useGuilds"
+import { ControlledRelativeTimeInput } from "../../../components/common/RelativeTimeInput"
+import { ControlledTimestampInput } from "../../../components/common/TimestampInput"
+import GuildSelect from "../../common/GuildSelect"
 
 type Props = {
   baseFieldPath: string
+  isRelative?: boolean
 }
 
-const customFilterOption = (candidate, input) =>
-  candidate.label.toLowerCase().includes(input?.toLowerCase()) ||
-  candidate.data?.details?.includes(input?.replace("https://guild.xyz/", ""))
-
-const GUILD_URL_REGEX = /^[a-z0-9\-]*$/i
-
-const Role = ({ baseFieldPath }: Props): JSX.Element => {
+const RoleBase = ({ baseFieldPath, isRelative = false }: Props): JSX.Element => {
   const {
-    resetField,
     formState: { errors },
   } = useFormContext()
 
   const guildId = useWatch({ name: `${baseFieldPath}.data.guildId` })
   const roleId = useWatch({ name: `${baseFieldPath}.data.roleId` })
+  const maxAmount = useWatch({ name: `${baseFieldPath}.data.maxAmount` })
 
-  const [searchValue, setSearchValue] = useState("")
-  const debouncedSearchValue = useDebouncedState(searchValue)
+  const { isLoading, roles } = useGuild(guildId)
 
-  const { data: guildOptions, isValidating: isGuildsLoading } =
-    useGuilds(debouncedSearchValue)
-
-  const { isLoading, ...fetchedGuild } = useGuild(
-    searchValue &&
-      debouncedSearchValue?.replace("https://guild.xyz/", "").match(GUILD_URL_REGEX)
-      ? debouncedSearchValue.replace("https://guild.xyz/", "")
-      : guildId
+  const roleOptions = useMemo(
+    () =>
+      roles
+        ?.filter((role) => {
+          const createdAt = role.createdAt ? new Date(role.createdAt) : null
+          return !isRelative && maxAmount && createdAt
+            ? maxAmount >= createdAt
+            : true
+        })
+        .map((role) => ({
+          img: role.imageUrl,
+          label: role.name,
+          value: role.id,
+        })) ?? [],
+    [roles, isRelative, maxAmount]
   )
-  const [foundGuild, setFoundGuild] = useState<Guild>()
-
-  useEffect(() => {
-    if (!fetchedGuild?.id || fetchedGuild.id === foundGuild?.id) return
-    setFoundGuild(fetchedGuild)
-  }, [fetchedGuild])
-
-  const mergedGuildOptions = useMemo(() => {
-    if (!guildOptions) return []
-
-    if (foundGuild && !guildOptions?.find((g) => g.value === foundGuild.id))
-      return [
-        ...guildOptions,
-        {
-          img: foundGuild.imageUrl,
-          label: foundGuild.name,
-          value: foundGuild.id,
-        },
-      ]
-
-    return guildOptions
-  }, [guildOptions, foundGuild])
-
-  const selectedGuild = mergedGuildOptions?.find((guild) => guild.value === guildId)
-
-  const roleOptions =
-    foundGuild?.roles?.map((role) => ({
-      img: role.imageUrl,
-      label: role.name,
-      value: role.id,
-    })) ?? []
 
   const selectedRole = roleOptions?.find((role) => role.value === roleId)
 
   return (
     <>
-      <FormControl
-        isRequired
-        isInvalid={!!parseFromObject(errors, baseFieldPath)?.data?.guildId?.message}
-      >
-        <FormLabel>Guild</FormLabel>
-
-        <InputGroup>
-          {selectedGuild?.img && (
-            <InputLeftElement>
-              <OptionImage
-                img={selectedGuild?.img as string}
-                alt={selectedGuild?.label}
-              />
-            </InputLeftElement>
-          )}
-          <ControlledSelect
-            name={`${baseFieldPath}.data.guildId`}
-            rules={{
-              required: "Please select a guild",
-              pattern: {
-                value: GUILD_URL_REGEX,
-                message: "Please input a valid Guild URL",
-              },
-            }}
-            isLoading={isGuildsLoading || isLoading}
-            options={mergedGuildOptions}
-            beforeOnChange={() => resetField(`${baseFieldPath}.data.roleId`)}
-            onInputChange={(newValue) => setSearchValue(newValue)}
-            filterOption={customFilterOption}
-          />
-        </InputGroup>
-
-        <FormHelperText>Select a guild or paste guild URL name</FormHelperText>
-
-        <FormErrorMessage>
-          {parseFromObject(errors, baseFieldPath)?.data?.guildId?.message}
-        </FormErrorMessage>
-      </FormControl>
-
+      <GuildSelect baseFieldPath={baseFieldPath} />
       <FormControl
         isRequired
         isDisabled={!guildId || isLoading}
@@ -160,4 +92,39 @@ const Role = ({ baseFieldPath }: Props): JSX.Element => {
   )
 }
 
-export default Role
+export const Role = ({ baseFieldPath }) => (
+  <>
+    <RoleBase baseFieldPath={baseFieldPath} />
+    <Stack w="full" gap={0}>
+      <FormLabel>Have a role since</FormLabel>
+      <ControlledTimestampInput fieldName={`${baseFieldPath}.data.maxAmount`} />
+    </Stack>
+  </>
+)
+
+export const RoleRelative = ({ baseFieldPath }) => {
+  const {
+    formState: { errors },
+  } = useFormContext()
+
+  return (
+    <>
+      <RoleBase baseFieldPath={baseFieldPath} isRelative />
+      <FormControl
+        isRequired
+        isInvalid={!!parseFromObject(errors, baseFieldPath)?.data?.maxAmount}
+      >
+        <FormLabel>Have a role for</FormLabel>
+
+        <ControlledRelativeTimeInput
+          isRequired
+          fieldName={`${baseFieldPath}.data.maxAmount`}
+        />
+
+        <FormErrorMessage>
+          {parseFromObject(errors, baseFieldPath)?.data?.maxAmount?.message}
+        </FormErrorMessage>
+      </FormControl>
+    </>
+  )
+}

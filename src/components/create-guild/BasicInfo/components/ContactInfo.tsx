@@ -11,12 +11,14 @@ import {
   Stack,
   Text,
 } from "@chakra-ui/react"
+import { ArrowSquareOut, Plus, TrashSimple } from "@phosphor-icons/react"
+import { CreateGuildFormType } from "app/create-guild/types"
 import Button from "components/common/Button"
+import ClientOnly from "components/common/ClientOnly"
 import FormErrorMessage from "components/common/FormErrorMessage"
 import StyledSelect from "components/common/StyledSelect"
-import { ArrowSquareOut, Plus, TrashSimple } from "phosphor-react"
 import { Controller, useFieldArray, useFormContext } from "react-hook-form"
-import { GuildFormType, SelectOption } from "types"
+import { SelectOption } from "types"
 
 const contactTypeOptions: SelectOption[] = [
   { value: "EMAIL", label: "E-mail" },
@@ -30,66 +32,64 @@ type Props = {
 const ContactInfo = ({ showAddButton = true }: Props): JSX.Element => {
   const {
     control,
+    trigger,
     register,
     getValues,
     resetField,
     formState: { errors },
-  } = useFormContext<GuildFormType>()
+  } = useFormContext<CreateGuildFormType>()
 
   const { fields, append, remove } = useFieldArray({
-    control,
     name: "contacts",
-    keyName: "formId",
   })
 
   return (
-    <>
-      <Text colorScheme="gray">
-        Only visible to the Guild Team to reach you with support and partnership
-        initiatives if needed.{" "}
-      </Text>
-      <Stack maxW={{ base: "full", sm: "md" }}>
+    <Stack maxW={{ base: "full", sm: "md" }}>
+      <ClientOnly>
         {fields.map((contactField, index) => (
-          <FormControl
-            key={contactField.formId}
-            isInvalid={!!errors?.contacts?.[index]}
-          >
-            <HStack alignItems="start">
-              <Box maxW="64">
-                <Controller
-                  control={control}
-                  name={`contacts.${index}.type`}
-                  render={({ field: { onChange, onBlur, value, ref } }) => (
-                    <StyledSelect
-                      ref={ref}
-                      options={contactTypeOptions}
-                      value={contactTypeOptions.find((ct) => ct.value === value)}
-                      onBlur={onBlur}
-                      onChange={(newValue: SelectOption) => {
-                        onChange(newValue.value)
-                        resetField(`contacts.${index}.contact`)
-                      }}
-                      size="lg"
-                    />
-                  )}
-                />
-              </Box>
+          <HStack key={contactField.id} alignItems="start">
+            <Box maxW="64">
+              <Controller
+                control={control}
+                name={`contacts.${index}.type`}
+                render={({ field: { onChange, onBlur, value, ref } }) => (
+                  <StyledSelect
+                    isDisabled={index === 0}
+                    ref={ref}
+                    options={contactTypeOptions}
+                    value={contactTypeOptions.find((ct) => ct.value === value)}
+                    onBlur={() => {
+                      trigger()
+                      onBlur()
+                    }}
+                    onChange={(newValue: SelectOption) => {
+                      onChange(newValue.value)
+                      resetField(`contacts.${index}.contact`)
+                    }}
+                    size="lg"
+                    chakraStyles={{
+                      container: (base) => ({
+                        ...base,
+                        minWidth: "max-content",
+                      }),
+                    }}
+                  />
+                )}
+              />
+            </Box>
 
-              <Stack spacing={0}>
+            <FormControl isInvalid={!!errors?.contacts?.[index]?.contact}>
+              <Stack spacing={0} w="100%">
                 <InputGroup size="lg">
                   <Input
-                    isInvalid={!!errors?.contacts?.[index]}
+                    isInvalid={!!errors?.contacts?.[index]?.contact}
                     placeholder={
                       getValues(`contacts.${index}.type`) === "EMAIL"
                         ? `E-mail address`
                         : "Phone / Telegram username"
                     }
                     {...register(`contacts.${index}.contact`, {
-                      required:
-                        getValues("contacts")?.length > 1 &&
-                        index >= getValues("contacts")?.length - 1
-                          ? "This field is required"
-                          : false,
+                      required: "This field is required",
                       pattern:
                         getValues(`contacts.${index}.type`) === "EMAIL"
                           ? {
@@ -99,7 +99,7 @@ const ContactInfo = ({ showAddButton = true }: Props): JSX.Element => {
                           : undefined,
                     })}
                   />
-                  {fields?.length > 1 && (
+                  {fields?.length > 1 && index !== 0 && (
                     <InputRightElement>
                       <IconButton
                         variant="ghost"
@@ -107,6 +107,7 @@ const ContactInfo = ({ showAddButton = true }: Props): JSX.Element => {
                         size="xs"
                         rounded="full"
                         aria-label="Remove contact"
+                        data-test="remove-contact-btn"
                         onClick={() => remove(index)}
                       />
                     </InputRightElement>
@@ -117,35 +118,38 @@ const ContactInfo = ({ showAddButton = true }: Props): JSX.Element => {
                   {errors?.contacts?.[index]?.contact?.message}
                 </FormErrorMessage>
               </Stack>
-            </HStack>
-          </FormControl>
+            </FormControl>
+          </HStack>
         ))}
+      </ClientOnly>
 
-        {showAddButton && (
-          <Button
-            leftIcon={<Icon as={Plus} />}
-            onClick={() =>
-              append({
-                type: "EMAIL",
-                contact: "",
-              })
-            }
-          >
-            Add contact
-          </Button>
-        )}
+      {showAddButton && (
+        <Button
+          id="add-contact-btn"
+          variant="outline"
+          borderStyle="dashed"
+          leftIcon={<Icon as={Plus} />}
+          onClick={() =>
+            append({
+              type: "EMAIL",
+              contact: "",
+            })
+          }
+        >
+          Add contact
+        </Button>
+      )}
 
-        {!showAddButton && (
-          <Text fontSize="sm" colorScheme="gray">
-            Or{" "}
-            <Link isExternal href="https://discord.gg/guildxyz">
-              <Text as="span">join our Discord</Text>
-              <Icon ml={1} as={ArrowSquareOut} />
-            </Link>
-          </Text>
-        )}
-      </Stack>
-    </>
+      {!showAddButton && (
+        <Text fontSize="sm" colorScheme="gray">
+          Or{" "}
+          <Link isExternal href="https://discord.gg/KUkghUdk2G">
+            <Text as="span">join our Discord</Text>
+            <Icon ml={1} as={ArrowSquareOut} />
+          </Link>
+        </Text>
+      )}
+    </Stack>
   )
 }
 

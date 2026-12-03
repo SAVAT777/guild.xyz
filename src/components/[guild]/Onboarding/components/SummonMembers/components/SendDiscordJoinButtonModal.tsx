@@ -1,3 +1,4 @@
+import { usePostHogContext } from "@/components/Providers/PostHogProvider"
 import {
   FormControl,
   FormLabel,
@@ -9,17 +10,24 @@ import {
   ModalOverlay,
   Text,
 } from "@chakra-ui/react"
+import useGuild from "components/[guild]/hooks/useGuild"
 import Button from "components/common/Button"
 import FormErrorMessage from "components/common/FormErrorMessage"
 import { Modal } from "components/common/Modal"
-import useGuild from "components/[guild]/hooks/useGuild"
 import useServerData from "hooks/useServerData"
 import { FormProvider, useForm } from "react-hook-form"
 import useSendJoin from "../hooks/useSendJoin"
-import { SummonMembersForm } from "../SummonMembers"
 import EntryChannel from "./EntryChannel"
 import PanelBody from "./PanelBody"
 import PanelButton from "./PanelButton"
+
+export type DiscordEmbedForm = {
+  channelId: string
+  serverId: string
+  title: string
+  description: string
+  button: string
+}
 
 const SendDiscordJoinButtonModal = ({
   isOpen,
@@ -27,22 +35,19 @@ const SendDiscordJoinButtonModal = ({
   onSuccess = undefined,
   serverId,
 }) => {
-  const { isLoading, isSigning, onSubmit, signLoadingText } = useSendJoin(
-    "JOIN",
-    () => {
-      onClose()
-      onSuccess?.()
-    }
-  )
+  const { captureEvent } = usePostHogContext()
 
-  const loadingText = signLoadingText || "Sending"
+  const { isLoading, onSubmit } = useSendJoin(() => {
+    onClose()
+    onSuccess?.()
+  })
 
   const { description, name } = useGuild()
   const {
     data: { channels },
   } = useServerData(serverId)
 
-  const methods = useForm<SummonMembersForm>({
+  const methods = useForm<DiscordEmbedForm>({
     mode: "onSubmit",
     defaultValues: {
       title: "Verify your wallet",
@@ -96,10 +101,13 @@ const SendDiscordJoinButtonModal = ({
           </Button>
           <Button
             colorScheme="green"
-            onClick={methods.handleSubmit(onSubmit)}
-            isLoading={isLoading || isSigning}
-            loadingText={loadingText}
-            isDisabled={isLoading || isSigning}
+            onClick={() => {
+              captureEvent("guild creation flow > Send Discord join button was sent")
+              methods.handleSubmit(onSubmit)()
+            }}
+            isLoading={isLoading}
+            loadingText={"Sending"}
+            isDisabled={isLoading}
           >
             Send
           </Button>

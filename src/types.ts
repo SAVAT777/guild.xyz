@@ -1,13 +1,17 @@
+import {
+  Guild as GuildFromTypesPackage,
+  Logic,
+  Schemas,
+  SocialLinks,
+  Visibility,
+  schemas,
+} from "@guildxyz/types"
 import { FeatureFlag } from "components/[guild]/EditGuild/components/FeatureFlags"
-import type { Chain } from "connectors"
-import { RequirementType } from "requirements"
+import { ContractCallFunction } from "components/[guild]/RolePlatforms/components/AddRoleRewardModal/components/AddContractCallPanel/components/CreateNftForm/hooks/useCreateNft"
+import type { Chain, Chains } from "wagmiConfig/chains"
+import { z } from "zod"
 
-type Token = {
-  address: string
-  name: string
-  symbol: string
-  decimals: number
-}
+export const FUEL_ADDRESS_REGEX = /^0x[a-f0-9]{64}$/i
 
 type DiscordError = { error: string; errorDescription: string }
 
@@ -15,26 +19,6 @@ type WalletError = { code: number; message: string }
 
 type Rest = {
   [x: string]: any
-}
-
-type Logic = "AND" | "OR" | "ANY_OF"
-
-type ThemeMode = "LIGHT" | "DARK"
-
-type Theme = {
-  color?: string
-  mode?: ThemeMode
-  backgroundImage?: string
-  backgroundCss?: string
-}
-
-type CoingeckoToken = {
-  chainId: number
-  address: string
-  name: string
-  symbol: string
-  decimals: number
-  logoURI: string
 }
 
 type Poap = {
@@ -76,7 +60,25 @@ type NFT = {
   slug: string
 }
 
-type PlatformName = "TELEGRAM" | "DISCORD" | "GITHUB" | "TWITTER" | "GOOGLE" | "POAP"
+type PlatformName =
+  | "TELEGRAM"
+  | "DISCORD"
+  | "GITHUB"
+  | "TWITTER"
+  | "GOOGLE"
+  | "POAP"
+  | "CONTRACT_CALL"
+  | "TWITTER_V1"
+  | "EMAIL"
+  | "UNIQUE_TEXT"
+  | "TEXT"
+  | "POINTS"
+  | "FORM"
+  | "GATHER_TOWN"
+  | "ERC20"
+  | "FARCASTER"
+  | "WORLD_ID"
+  | "FARCASTER_CHANNEL"
 
 type PlatformUserData = {
   acessToken?: string
@@ -93,17 +95,16 @@ type PlatformAccountDetails = {
   platformName: PlatformName
   platformUserId: string
   platformUserData?: PlatformUserData
+  username?: string
 }
 
-type AddressConnectionProvider = "DELEGATE"
+// For some reason we haven't used `0x${string}` in our schema, but we can use that stricter type on our frontend, that's why it's overwritten here
+type UserAddress = Omit<Schemas["User"]["addresses"][number], "address"> & {
+  address: `0x${string}`
+}
 
-type User = {
-  id: number
-  addresses: Array<string>
-  addressProviders: Record<string, AddressConnectionProvider>
-  platformUsers: PlatformAccountDetails[]
-  signingKey?: string
-  isSuperAdmin: boolean
+type User = Omit<Schemas["User"], "addresses"> & {
+  addresses: UserAddress[]
 }
 
 type GuildBase = {
@@ -111,18 +112,32 @@ type GuildBase = {
   name: string
   urlName: string
   imageUrl: string
-  roles: Array<string>
-  platforms: Array<PlatformName>
   memberCount: number
   rolesCount: number
+  tags: Array<GuildTags>
+  hideFromExplorer: boolean
+  isAdmin?: boolean
+  isOwner?: boolean
 }
 
-type BrainCardData = {
-  id: string
-  title: string
-  tags?: Array<string>
-  icon?: string
-  backgroundImage?: string
+type GuildPinConfig = {
+  chain: Chain | "FUEL"
+  isActive: boolean
+}
+
+type SimpleGuild = {
+  id: number
+  name: string
+  urlName: string
+  description: string
+  imageUrl: string
+  showMembers: boolean
+  hideFromExplorer: boolean
+  socialLinks: SocialLinks
+  onboardingComplete: boolean
+  memberCount: number
+  guildPin?: GuildPinConfig
+  theme: GuildFromTypesPackage["theme"]
 }
 
 type GuildAdmin = {
@@ -131,6 +146,10 @@ type GuildAdmin = {
   isOwner: boolean
 }
 
+/**
+ * This is really verbose with the huge amount of repeated nevers, it'll be solved by
+ * adding it to @guildxyz/types, so leaving it like this for now
+ */
 type PlatformGuildData = {
   DISCORD: {
     role?: never
@@ -140,14 +159,319 @@ type PlatformGuildData = {
     needCaptcha?: boolean
     mimeType?: never
     iconLink?: never
+    type?: never
+    chain?: never
+    contractAddress?: never
+    function?: never
+    argsToSign?: never
+    name?: never
+    description?: never
+    text?: never
+    texts?: never
+    imageUrl?: never
+    fancyId?: never
+    eventId?: never
+    formId?: never
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    poolId?: never
+    multiplier?: never
+    tokenDecimals?: never
+    tokenAddress?: never
+    moderatorUserId?: never
   }
   GOOGLE: {
     role?: "reader" | "commenter" | "writer"
     inviteChannel?: never
+    invite?: never
     joinButton?: never
     needCaptcha?: never
     mimeType?: string
     iconLink?: string
+    type?: never
+    chain?: never
+    contractAddress?: never
+    function?: never
+    argsToSign?: never
+    name?: never
+    description?: never
+    text?: never
+    texts?: never
+    imageUrl?: never
+    fancyId?: never
+    eventId?: never
+    formId?: never
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    poolId?: never
+    multiplier?: never
+    tokenAddress?: never
+    moderatorUserId?: never
+  }
+  CONTRACT_CALL: {
+    chain: Chain
+    contractAddress: `0x${string}`
+    function: ContractCallFunction
+    argsToSign: string[]
+    name: string
+    imageUrl: string
+    description: string
+    inviteChannel?: never
+    invite?: never
+    joinButton?: never
+    needCaptcha?: never
+    role?: never
+    mimeType?: never
+    iconLink?: never
+    text?: never
+    texts?: never
+    fancyId?: never
+    eventId?: never
+    formId?: never
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    poolId?: never
+    multiplier?: never
+    tokenAddress?: never
+    moderatorUserId?: never
+  }
+  UNIQUE_TEXT: {
+    texts: string[]
+    text?: never
+    name: string
+    imageUrl: string
+    chain?: never
+    contractAddress?: never
+    function?: never
+    argsToSign?: never
+    description?: never
+    inviteChannel?: never
+    invite?: never
+    joinButton?: never
+    needCaptcha?: never
+    role?: never
+    mimeType?: never
+    iconLink?: never
+    fancyId?: never
+    eventId?: never
+    formId?: never
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    poolId?: never
+    multiplier?: never
+    tokenAddress?: never
+    moderatorUserId?: never
+  }
+  TEXT: {
+    text: string
+    texts?: never
+    name: string
+    imageUrl: string
+    chain?: never
+    contractAddress?: never
+    function?: never
+    argsToSign?: never
+    description?: never
+    inviteChannel?: never
+    invite?: never
+    joinButton?: never
+    needCaptcha?: never
+    role?: never
+    mimeType?: never
+    iconLink?: never
+    fancyId?: never
+    eventId?: never
+    formId?: never
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    poolId?: never
+    multiplier?: never
+    tokenAddress?: never
+    moderatorUserId?: never
+  }
+  POAP: {
+    text?: never
+    texts?: string[]
+    name: string
+    imageUrl: string
+    chain?: never
+    contractAddress?: never
+    function?: never
+    argsToSign?: never
+    description?: never
+    inviteChannel?: never
+    invite?: never
+    joinButton?: never
+    needCaptcha?: never
+    role?: never
+    mimeType?: never
+    iconLink?: never
+    fancyId: string
+    eventId: number
+    formId?: never
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    poolId?: never
+    multiplier?: never
+    tokenAddress?: never
+    moderatorUserId?: never
+  }
+  FORM: {
+    text?: never
+    texts?: never
+    name?: never
+    imageUrl?: never
+    chain?: never
+    contractAddress?: never
+    function?: never
+    argsToSign?: never
+    description?: never
+    inviteChannel?: never
+    invite?: never
+    joinButton?: never
+    needCaptcha?: never
+    role?: never
+    mimeType?: never
+    iconLink?: never
+    fancyId?: never
+    eventId?: never
+    formId?: number
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    poolId?: never
+    multiplier?: never
+    tokenAddress?: never
+    moderatorUserId?: never
+  }
+  GATHER: {
+    name: string
+    gatherSpaceId: string
+    gatherApiKey: string
+    gatherAffiliation: string
+    gatherRole: string
+    role?: never
+    text?: never
+    texts?: never
+    imageUrl?: never
+    chain?: never
+    contractAddress?: never
+    function?: never
+    argsToSign?: never
+    description?: never
+    inviteChannel?: never
+    invite?: never
+    joinButton?: never
+    needCaptcha?: never
+    mimeType?: never
+    iconLink?: never
+    fancyId?: never
+    eventId?: never
+    formId?: never
+    poolId?: never
+    multiplier?: never
+    tokenAddress?: never
+    moderatorUserId?: never
+  }
+  POINTS: {
+    text?: never
+    texts?: never
+    name?: string
+    imageUrl?: string
+    chain?: never
+    contractAddress?: never
+    function?: never
+    argsToSign?: never
+    description?: never
+    inviteChannel?: never
+    invite?: never
+    joinButton?: never
+    needCaptcha?: never
+    role?: never
+    mimeType?: never
+    iconLink?: never
+    fancyId?: never
+    eventId?: never
+    formId?: never
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    poolId?: never
+    multiplier?: never
+    tokenAddress?: never
+    moderatorUserId?: never
+  }
+  ERC20: {
+    poolId: number
+    chain: Chain
+    contractAddress: `0x${string}`
+    tokenAddress: `0x${string}`
+    name: string
+    description: string
+    imageUrl: string
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    role?: never
+    text?: never
+    texts?: never
+    function?: never
+    argsToSign?: never
+    symbol?: never
+    inviteChannel?: never
+    invite?: never
+    joinButton?: never
+    needCaptcha?: never
+    mimeType?: never
+    iconLink?: never
+    fancyId?: never
+    eventId?: never
+    formId?: never
+    moderatorUserId?: never
+  }
+  FARCASTER_CHANNEL: {
+    poolId: never
+    chain: never
+    contractAddress: never
+    tokenAddress: never
+    name: string
+    description: never
+    imageUrl?: string
+    gatherSpaceId?: never
+    gatherApiKey?: never
+    gatherAffiliation?: never
+    gatherRole?: never
+    role?: never
+    text?: never
+    texts?: never
+    function?: never
+    argsToSign?: never
+    symbol?: never
+    inviteChannel?: never
+    invite?: never
+    joinButton?: never
+    needCaptcha?: never
+    mimeType?: never
+    iconLink?: never
+    fancyId?: never
+    eventId?: never
+    formId?: never
+    moderatorUserId: number
   }
 }
 
@@ -160,113 +484,98 @@ type Trait = {
   }
 }
 
-type Requirement = {
-  id: number
-  type: RequirementType
-  address: string
-  chain: Chain
-  data?: Record<string, any>
-  roleId: number
-  name: string
-  symbol: string
-  decimals?: number
-  isNegated: boolean
-  visibility?: Visibility
+type Requirement = z.output<typeof schemas.RequirementSchema>
 
-  // temporary until POAP is not a real reward (for PoapRequirements instead of roleId)
-  poapId?: number
+type RequirementCreateResponseOutput = z.output<
+  typeof schemas.RequirementCreateResponseSchema
+>
 
-  // Props used inside the forms on the UI
-  formFieldId?: number
-  nftRequirementType?: string
-  balancyDecimals?: number
-  createdAt?: string
-  updatedAt?: string
+type ClientStateRequirementCreateResponse = Omit<
+  Schemas["RequirementCreateResponse"],
+  /**
+   * These props won't be included in the response when we only store the requirement
+   * object on client side, so we omit them from the type & add them back as optional
+   * props
+   */
+  "id" | "createdAt" | "updatedAt" | "roleId" | "deletedRequirements"
+> &
+  Partial<
+    Pick<
+      Schemas["RequirementCreateResponse"],
+      "createdAt" | "updatedAt" | "roleId" | "deletedRequirements"
+    >
+  > & {
+    id: string | number
+  }
 
-  // Used for creating a dummy requirement, when there are some requirements that are invisibile to the user
-  isHidden?: boolean
-}
+type RolePlatformStatus = "ALL_CLAIMED" | "NOT_STARTED" | "ENDED" | "ACTIVE"
 
 type RolePlatform = {
   id: number
   platformRoleId?: string
   guildPlatformId?: number
   guildPlatform?: GuildPlatform
+  platformRoleData?: Record<string, string | number | boolean>
   index?: number
   isNew?: boolean
   roleId?: number
   visibility?: Visibility
+  visibilityRoleId?: number | null
+  capacity?: number
+  claimedCount?: number
+  startTime?: string
+  endTime?: string
+  dynamicAmount?: Schemas["DynamicAmount"]
 }
 
-enum Visibility {
-  PUBLIC = "PUBLIC",
-  PRIVATE = "PRIVATE",
-  HIDDEN = "HIDDEN",
-}
-
-type Role = {
+type SimpleRole = {
   id: number
   name: string
-  logic: Logic
-  anyOfNum?: number
-  members: string[]
-  imageUrl?: string
   description?: string
+  imageUrl?: string
+  logic: Logic
   memberCount: number
-  requirements: Requirement[]
+  visibility: Visibility
+  visibilityRoleId?: number | null
+  position?: number
+  anyOfNum?: number
+  groupId?: number
+}
+
+type Role = SimpleRole & {
+  groupId?: number
+  members: string[]
   rolePlatforms: RolePlatform[]
-  visibility?: Visibility
   hiddenRequirements?: boolean
   hiddenRewards?: boolean
-  position: number
+  createdAt?: string
+  updatedAt?: string
+  lastSyncedAt?: string
+  requirements: Requirement[]
 }
 
 type GuildPlatform = {
-  id: number
+  id?: number
   platformId: PlatformType
   platformName?: PlatformName
   platformGuildId: string
   platformGuildData?: PlatformGuildData[keyof PlatformGuildData]
   invite?: string
-  platformGuildName: string
+  platformGuildName?: string
+  permission?: string
 }
 
-type PoapContract = {
-  id: number
-  poapId: number
-  chainId: number
-  vaultId: number
-  contract: string
-}
+type GuildPlatformWithOptionalId = Omit<GuildPlatform, "id"> & { id?: number }
 
-type GuildPoap = {
-  id: number
-  poapIdentifier: number
-  fancyId: string
-  activated: boolean
-  expiryDate: number
-  poapContracts?: PoapContract[]
-  poapRequirements?: Requirement[]
-}
+type SocialLinkKey = keyof SocialLinks
 
-const supportedSocialLinks = [
-  "TWITTER",
-  "LENS",
-  "YOUTUBE",
-  "SPOTIFY",
-  "MIRROR",
-  "MEDIUM",
-  "SUBSTACK",
-  "SNAPSHOT",
-  "SOUND",
-  "WEBSITE",
-] as const
-type SocialLinkKey = (typeof supportedSocialLinks)[number]
-type SocialLinks = Partial<Record<SocialLinkKey, string>>
+const guildTags = ["VERIFIED", "FEATURED"] as const
+type GuildTags = (typeof guildTags)[number]
 
 type GuildContact = {
   type: "EMAIL" | "TELEGRAM"
   contact: string
+  id?: number
 }
 
 type Guild = {
@@ -282,41 +591,50 @@ type Guild = {
   contacts?: GuildContact[]
   createdAt: string
   admins: GuildAdmin[]
-  theme: Theme
+  theme: GuildFromTypesPackage["theme"]
   guildPlatforms: GuildPlatform[]
   roles: Role[]
+  groups: Group[]
   members: Array<string>
-  poaps: Array<GuildPoap>
   onboardingComplete: boolean
   featureFlags: FeatureFlag[]
   hiddenRoles?: boolean
+  requiredPlatforms?: PlatformName[]
+  tags: GuildTags[]
+  guildPin?: GuildPinConfig
+  isFallback?: boolean
+  isDetailed?: boolean
+  parentRoles: number[]
 }
-type GuildFormType = Partial<
-  Pick<
-    Guild,
-    | "id"
-    | "urlName"
-    | "name"
-    | "imageUrl"
-    | "description"
-    | "roles"
-    | "theme"
-    | "contacts"
-    | "featureFlags"
-  >
-> & {
-  guildPlatforms?: (Partial<GuildPlatform> & { platformName: string })[]
-  roles?: Array<
-    Partial<
-      Omit<Role, "requirements" | "rolePlatforms"> & {
-        requirements: Array<Partial<Requirement>>
-        rolePlatforms: Array<Partial<RolePlatform> & { guildPlatformIndex: number }>
+
+type RequirementCreationPayloadWithTempID = Schemas["RequirementCreationPayload"] & {
+  id?: number
+}
+
+type RoleFormType = Partial<
+  Omit<Role, "requirements" | "rolePlatforms" | "name"> & {
+    requirements: Array<
+      | Partial<RequirementCreationPayloadWithTempID>
+      | Partial<ClientStateRequirementCreateResponse>
+    >
+    rolePlatforms: Array<
+      Partial<Omit<RolePlatform, "guildPlatform">> & {
+        guildPlatform?: GuildPlatformWithOptionalId
       }
     >
-  >
-  logic?: Logic
-  requirements?: Requirement[]
-  socialLinks?: Record<string, string>
+  } & { name: string }
+>
+
+type Group = {
+  id: number
+  urlName: string
+  name: string
+  description?: string
+  imageUrl?: string
+  type?: string
+  position?: number
+  guildId: number
+  hideFromGuildPage: boolean
 }
 
 type SelectOption<T = string> = {
@@ -325,156 +643,33 @@ type SelectOption<T = string> = {
   img?: string | JSX.Element
 } & Rest
 
-// Requested with Discord OAuth token
-type DiscordServerData = {
-  id: string
-  name: string
-  icon: string
-  owner: boolean
-  permissions: number
-  features: string[]
-  permissions_new: string
-}
-
-type CreatePoapForm = {
-  name: string
-  description: string
-  city: string
-  country: string
-  start_date: string
-  end_date: string
-  expiry_date: string
-  year: number
-  event_url: string
-  virtual_event: boolean
-  image: File
-  secret_code: number
-  event_template_id: number
-  email: string
-  requested_codes: number
-  private_event: boolean
-}
-
-type CreatedPoapData = {
-  id?: number
-  fancy_id?: string
-  name: string
-  description: string
-  city: string
-  country: string
-  start_date: string
-  end_date: string
-  expiry_date: string
-  year: number
-  event_url: string
-  virtual_event: boolean
-  image_url?: string
-  event_template_id: number
-  private_event: boolean
-  event_host_id?: number
-}
-
 export enum PlatformType {
-  "UNSET" = -1,
-  "DISCORD" = 1,
-  "TELEGRAM" = 2,
-  "GITHUB" = 3,
-  "GOOGLE" = 4,
-  "TWITTER" = 5,
-}
-
-type WalletConnectConnectionData = {
-  connected: boolean
-  accounts: string[]
-  chainId: number
-  bridge: string
-  key: string
-  clientId: string
-  clientMeta: {
-    description: string
-    url: string
-    icons: string[]
-    name: string
-  }
-  peerId: string
-  peerMeta: {
-    description: string
-    url: string
-    icons: string[]
-    name: string
-  }
-  handshakeId: number
-  handshakeTopic: string
+  UNSET = -1,
+  DISCORD = 1,
+  TELEGRAM = 2,
+  GITHUB = 3,
+  GOOGLE = 4,
+  TWITTER = 5,
+  // "STEAM" = 6,
+  CONTRACT_CALL = 7,
+  TWITTER_V1 = 8,
+  UNIQUE_TEXT = 9,
+  TEXT = 10,
+  GUILD_PIN = 11,
+  POINTS = 13,
+  POAP = 14,
+  FORM = 15,
+  GATHER_TOWN = 16,
+  ERC20 = 17,
+  WORLD_ID = 18,
+  FARCASTER_CHANNEL = 19,
 }
 
 enum ValidationMethod {
   STANDARD = 1,
   KEYPAIR = 2,
   EIP1271 = 3,
-}
-
-type MonetizePoapForm = {
-  chain: Chain
-  token: string
-  fee: number
-  owner: string
-}
-
-type RequestMintLinksForm = {
-  event_id: number
-  requested_codes: number
-  secret_code: string
-  redeem_type: string
-}
-
-type GoogleFile = {
-  name: string
-  mimeType: string
-  webViewLink: string
-  iconLink: string
-  platformGuildId: string
-}
-
-type VoiceParticipationForm = {
-  poapId: number
-  serverId: string
-  voiceChannelId: string
-  voiceRequirement: {
-    type: "PERCENT" | "MINUTE"
-    percentOrMinute: number
-  }
-}
-
-type VoiceRequirement =
-  | {
-      percent: number
-      minute?: never
-    }
-  | {
-      percent?: never
-      minute: number
-    }
-
-type PoapEventDetails = {
-  id: number
-  poapIdentifier: number
-  fancyId: string
-  guildId: number
-  activated: boolean
-  createdAt: string
-  expiryDate: number
-  voiceChannelId?: string
-  voiceRequirement?: VoiceRequirement
-  voiceEventStartedAt: number
-  voiceEventEndedAt: number
-  contracts: PoapContract[]
-}
-
-type VoiceRequirementParams = {
-  poapId: number
-  voiceChannelId: string
-  voiceRequirement: VoiceRequirement
-  voiceEventStartedAt?: number
+  FUEL = 4,
 }
 
 type Without<First, Second> = {
@@ -520,49 +715,60 @@ type GuildPinMetadata = {
   attributes: GuildPinAttribute[]
 }
 
+type LeaderboardPinData = {
+  tokenId: number
+  chainId: Chains
+  rank: number
+  tokenUri: string
+}
+
+type DetailedPinLeaderboardUserData = {
+  address: string
+  score: number
+  pins: LeaderboardPinData[]
+}
+
+type SearchParams = { [key: string]: string | string[] | undefined }
+
+export type RequiredFields<T, K extends keyof T> = T & Required<Pick<T, K>>
+
+export { ValidationMethod }
 export type {
-  OneOf,
-  WalletConnectConnectionData,
-  DiscordServerData,
-  GuildAdmin,
-  Token,
+  ClientStateRequirementCreateResponse,
+  DetailedPinLeaderboardUserData as DetailedUserLeaderboardData,
   DiscordError,
-  WalletError,
-  Rest,
-  CoingeckoToken,
-  Poap,
   GitPoap,
-  PoapContract,
-  GuildPoap,
-  User,
-  NFT,
-  Role,
-  GuildPlatform,
-  GuildBase,
-  BrainCardData,
+  Group,
   Guild,
+  GuildAdmin,
+  GuildBase,
+  GuildPinMetadata,
+  GuildPlatform,
+  GuildPlatformWithOptionalId,
+  GuildTags,
+  LeaderboardPinData,
+  NFT,
+  OneOf,
+  PlatformAccountDetails,
+  PlatformGuildData,
+  PlatformName,
+  Poap,
+  Requirement,
+  RequirementCreateResponseOutput,
+  RequirementCreationPayloadWithTempID,
+  Rest,
+  Role,
+  RoleFormType,
+  RolePlatform,
+  RolePlatformStatus,
+  SelectOption,
+  SimpleGuild,
+  SimpleRole,
   SocialLinkKey,
   SocialLinks,
   Trait,
-  Requirement,
-  RequirementType,
-  RolePlatform,
-  ThemeMode,
-  Logic,
-  PlatformAccountDetails,
-  SelectOption,
-  GuildFormType,
-  CreatePoapForm,
-  CreatedPoapData,
-  PlatformName,
-  MonetizePoapForm,
-  RequestMintLinksForm,
-  GoogleFile,
-  VoiceRequirement,
-  VoiceParticipationForm,
-  VoiceRequirementParams,
-  PoapEventDetails,
-  AddressConnectionProvider,
-  GuildPinMetadata,
+  User,
+  UserAddress,
+  WalletError,
+  SearchParams,
 }
-export { ValidationMethod, Visibility, supportedSocialLinks }

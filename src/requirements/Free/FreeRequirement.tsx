@@ -1,11 +1,17 @@
-import { Icon } from "@chakra-ui/react"
-import Requirement from "components/[guild]/Requirements/components/Requirement"
-import { Wallet } from "phosphor-react"
+import { Requirement } from "components/[guild]/Requirements/components/Requirement"
+import REQUIREMENTS from "requirements"
 
-const FreeRequirement = ({ ...rest }) => (
-  <Requirement image={<Icon as={Wallet} boxSize={6} />} {...rest}>
-    Connect your Ethereum wallet
-  </Requirement>
-)
+const FreeRequirement = ({ ...rest }) => {
+  const IconComponent = REQUIREMENTS.FREE.icon
+
+  return (
+    <Requirement
+      image={<IconComponent weight="bold" className="size-6" />}
+      {...rest}
+    >
+      Open access
+    </Requirement>
+  )
+}
 
 export default FreeRequirement

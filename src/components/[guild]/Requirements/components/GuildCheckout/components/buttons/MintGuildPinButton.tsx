@@ -1,22 +1,20 @@
-import { useWeb3React } from "@web3-react/core"
-import Button from "components/common/Button"
+import { usePostHogContext } from "@/components/Providers/PostHogProvider"
+import useUsersGuildPins from "@/hooks/useUsersGuildPins"
 import useGuild from "components/[guild]/hooks/useGuild"
-import { usePostHogContext } from "components/_app/PostHogProvider"
-import { Chains } from "connectors"
-import useBalance from "hooks/useBalance"
-import useUsersGuildPins from "hooks/useUsersGuildPins"
-import { GUILD_PIN_CONTRACT } from "utils/guildCheckout/constants"
+import Button from "components/common/Button"
+import { useAccount, useBalance } from "wagmi"
+import { Chains } from "wagmiConfig/chains"
+import { useMintGuildPinContext } from "../../MintGuildPinContext"
 import useGuildPinFee from "../../hooks/useGuildPinFee"
 import useMintGuildPin from "../../hooks/useMintGuildPin"
-import { useMintGuildPinContext } from "../../MintGuildPinContext"
 
 const MintGuildPinButton = (): JSX.Element => {
-  const { captureEvent } = usePostHogContext()
-  const { id, urlName } = useGuild()
+  const { captureEvent, startSessionRecording } = usePostHogContext()
+  const { id, urlName, guildPin } = useGuild()
 
   const { error, isInvalidImage, isTooSmallImage } = useMintGuildPinContext()
 
-  const { chainId } = useWeb3React()
+  const { address, chainId } = useAccount()
 
   const {
     onSubmit,
@@ -26,28 +24,31 @@ const MintGuildPinButton = (): JSX.Element => {
 
   const { data, isValidating } = useUsersGuildPins()
   const alreadyMintedOnChain = data?.find(
-    (guildPin) =>
-      guildPin.chainId === chainId &&
-      +guildPin.attributes.find((attr) => attr.trait_type === "guildId").value === id
+    (pin) =>
+      pin.chainId === chainId &&
+      +pin.attributes.find((attr) => attr.trait_type === "guildId").value === id
   )
 
   const { guildPinFee, isGuildPinFeeLoading } = useGuildPinFee()
-  const { coinBalance, isLoading: isBalanceLoading } = useBalance()
+  const { data: balanceData, isLoading: isBalanceLoading } = useBalance({
+    address,
+    chainId: Chains[guildPin?.chain],
+  })
   const isSufficientBalance =
-    guildPinFee && coinBalance ? coinBalance.gt(guildPinFee) : false
+    guildPinFee && balanceData ? balanceData.value > guildPinFee : false
 
   const isLoading =
     isMinting || isValidating || isGuildPinFeeLoading || isBalanceLoading
   const loadingText = isMinting
     ? mintLoadingText
     : isValidating
-    ? "Checking your NFTs"
-    : "Checking your balance"
+      ? "Checking your NFTs"
+      : "Checking your balance"
 
   const isDisabled =
     isInvalidImage ||
     isTooSmallImage ||
-    !GUILD_PIN_CONTRACT[Chains[chainId]] ||
+    chainId !== Chains[guildPin.chain] ||
     !isSufficientBalance ||
     error ||
     isLoading ||
@@ -55,6 +56,7 @@ const MintGuildPinButton = (): JSX.Element => {
 
   return (
     <Button
+      data-testid="big-mint-guild-pin-button"
       size="lg"
       isDisabled={isDisabled}
       isLoading={isLoading}
@@ -65,19 +67,17 @@ const MintGuildPinButton = (): JSX.Element => {
         captureEvent("Click: MintGuildPinButton (GuildCheckout)", {
           guild: urlName,
         })
+        startSessionRecording()
         onSubmit()
       }}
-      data-dd-action-name="Mint Guild Pin (GuildCheckout)"
     >
       {isInvalidImage || isTooSmallImage
         ? "Setup required"
-        : !GUILD_PIN_CONTRACT[Chains[chainId]]
-        ? `Unsupported chain`
         : alreadyMintedOnChain
-        ? "Already minted"
-        : !isSufficientBalance
-        ? "Insufficient balance"
-        : "Mint NFT"}
+          ? "Already minted"
+          : !isSufficientBalance
+            ? "Insufficient balance"
+            : "Mint NFT"}
     </Button>
   )
 }

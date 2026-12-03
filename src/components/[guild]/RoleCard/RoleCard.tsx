@@ -1,239 +1,196 @@
+import { Card } from "@/components/ui/Card"
+import { useDisclosure } from "@/hooks/useDisclosure"
+import { cn } from "@/lib/utils"
 import {
-  Box,
-  Collapse,
-  Flex,
-  Heading,
-  HStack,
-  SimpleGrid,
-  SlideFade,
-  Spacer,
-  Text,
-  useBreakpointValue,
-  useColorModeValue,
-  useDisclosure,
-  Wrap,
-} from "@chakra-ui/react"
-import Card from "components/common/Card"
-import GuildLogo from "components/common/GuildLogo"
+  AnimatePresence,
+  AnimationProps,
+  LazyMotion,
+  domAnimation,
+  m,
+} from "framer-motion"
 import dynamic from "next/dynamic"
-import { Question } from "phosphor-react"
-import { memo, useEffect } from "react"
-import { Role, Visibility as VisibilityType } from "types"
-import parseDescription from "utils/parseDescription"
-import useAccess from "../hooks/useAccess"
+import { Role } from "types"
+import { useMediaQuery } from "usehooks-ts"
+import { RoleRequirements } from "../Requirements/RoleRequirements"
 import useGuild from "../hooks/useGuild"
 import useGuildPermission from "../hooks/useGuildPermission"
-import useIsMember from "../hooks/useIsMember"
-import RoleRequirements from "../Requirements"
-import Visibility from "../Visibility"
-import AccessIndicator from "./components/AccessIndicator"
-import MemberCount from "./components/MemberCount"
-import Reward, { RewardDisplay, RewardIcon } from "./components/Reward"
+import { AccessIndicator } from "./components/AccessIndicator"
+import { RoleCardMemberCount } from "./components/MemberCount"
+import { RewardIcon } from "./components/Reward"
+import { RoleDescription } from "./components/RoleDescription"
+import { RoleHeader } from "./components/RoleHeader"
+import {
+  RoleRequirementsSection,
+  RoleRequirementsSectionHeader,
+} from "./components/RoleRequirementsSection"
+
+const DynamicRoleRewards = dynamic(() =>
+  import("./components/RoleRewards").then((module) => module.RoleRewards)
+)
 
 type Props = {
   role: Role
 }
 
+type RoleCardState = "open" | "closed"
+
+const rewardIconContainerAnimationVariants = {
+  open: {
+    opacity: 0,
+  },
+  closed: {
+    opacity: 1,
+    transition: {
+      duration: 0.2,
+      staggerChildren: 0.05,
+    },
+  },
+} as const satisfies Record<RoleCardState, AnimationProps["animate"]>
+
+const rewardIconAnimationVariants = {
+  open: {
+    opacity: 0,
+    translateX: 4,
+  },
+  closed: {
+    opacity: 1,
+    translateX: 0,
+  },
+} as const satisfies Record<RoleCardState, AnimationProps["animate"]>
+
+const roleHeaderDetailsAnimationVariants = {
+  closed: {
+    opacity: 0,
+    translateY: 4,
+  },
+  open: {
+    opacity: 1,
+    translateY: 0,
+  },
+} as const satisfies Record<RoleCardState, AnimationProps["animate"]>
+
 const DynamicEditRole = dynamic(() => import("./components/EditRole"))
 
-const RoleCard = memo(({ role }: Props) => {
-  const { guildPlatforms } = useGuild()
+const RoleCard = ({ role }: Props) => {
+  const { guildPlatforms, isDetailed } = useGuild()
   const { isAdmin } = useGuildPermission()
-  const isMember = useIsMember()
-  const { hasAccess } = useAccess(role.id)
-  /**
-   * If using defaultIsOpen: !hasAccess, the RewardIcons doesn't show initially in
-   * collapsed state when going back to explorer -> coming back to guild until
-   * opening and closing the role, because the same layoutId is mounted twice and it
-   * animates to the later one in the DOM (the hidden Rewards below)
-   */
-  const { isOpen, onClose, onOpen, onToggle } = useDisclosure({
+  const { isOpen, onToggle } = useDisclosure({
     defaultIsOpen: true,
   })
 
-  useEffect(() => {
-    if (isMember && hasAccess && !isAdmin) onClose()
-    else onOpen()
-  }, [hasAccess, isMember])
-
-  const isMobile = useBreakpointValue({ base: true, md: false }, { fallback: "md" })
-  const requirementsSectionBgColor = useColorModeValue("gray.50", "blackAlpha.300")
-  const requirementsSectionBorderColor = useColorModeValue("gray.200", "gray.600")
-
-  const collapsedHeight =
-    isMobile && role.visibility === VisibilityType.PUBLIC ? "90px" : "94px"
+  const isMobile = useMediaQuery("(max-width: 640px")
+  const collapsedHeight = isMobile && role.visibility === "PUBLIC" ? "90px" : "94px"
 
   return (
-    <Card
-      id={`role-${role.id}`}
-      scrollMarginTop={"calc(var(--chakra-space-12) + var(--chakra-space-6))"}
-      // scrollMarginTop doesn't work with overflow="hidden"
-      overflow="clip"
-      sx={{
-        ":target": {
-          boxShadow: "var(--chakra-shadows-outline)",
-        },
-      }}
-      onClick={() => {
-        if (window.location.hash === `#role-${role.id}`) window.location.hash = "!"
-      }}
-      {...(role.visibility === VisibilityType.HIDDEN
-        ? {
-            borderWidth: 2,
-            borderStyle: "dashed",
+    <LazyMotion features={domAnimation}>
+      <Card
+        id={`role-${role.id}`}
+        role="group"
+        // scrollMarginTop doesn't work with overflow: hidden, that's why we used overflow: clip instead
+        className={cn(
+          "scroll-mt-[calc(theme(space.12)+theme(space.6))] overflow-clip target:ring-4 target:ring-ring",
+          {
+            "border-2 border-border border-dashed": role.visibility === "HIDDEN",
           }
-        : {})}
-    >
-      <Collapse in={isOpen} startingHeight={collapsedHeight}>
-        <SimpleGrid columns={{ base: 1, md: 2 }}>
-          <Flex direction="column" p={5}>
-            <HStack spacing={3}>
-              <HStack spacing={4} minW={0}>
-                <GuildLogo
-                  imageUrl={role.imageUrl}
-                  size={{ base: "48px", md: "52px" }}
-                />
-                <Wrap spacingX={3} spacingY={1}>
-                  <Heading
-                    as="h3"
-                    fontSize="xl"
-                    fontFamily="display"
-                    minW={0}
-                    overflowWrap={"break-word"}
-                    noOfLines={!isOpen && 1}
-                    mt="-1px !important"
+        )}
+        onClick={() => {
+          if (window.location.hash === `#role-${role.id}`) window.location.hash = "!"
+        }}
+      >
+        <m.div
+          className="grid md:grid-cols-2"
+          animate={{
+            height: isOpen ? "auto" : collapsedHeight,
+          }}
+        >
+          <div className="flex flex-col md:min-h-[22rem]">
+            <RoleHeader role={role} isOpen={isOpen}>
+              <AnimatePresence mode="popLayout">
+                {isOpen ? (
+                  <m.div
+                    key="role-header-details"
+                    className="flex flex-shrink-0 flex-grow basis-auto justify-end"
+                    initial="closed"
+                    animate="open"
+                    exit="closed"
+                    variants={roleHeaderDetailsAnimationVariants}
                   >
-                    {role.name}
-                  </Heading>
-                  <Visibility entityVisibility={role.visibility} showTagLabel />
-                </Wrap>
-              </HStack>
-              {!isOpen && (
-                <HStack
-                  flex="1 0 auto"
-                  justifyContent={{ base: "flex-end", md: "unset" }}
-                >
-                  {role.rolePlatforms?.map((platform, i) => {
-                    const guildPlatform = guildPlatforms?.find(
-                      (p) => p.id === platform.guildPlatformId
-                    )
-                    return (
-                      <RewardIcon
-                        rolePlatformId={platform.id}
-                        guildPlatform={guildPlatform}
-                        transition={{
-                          bounce: 0.2,
-                          delay: i * 0.05,
-                        }}
-                        key={i}
-                      />
-                    )
-                  })}
-                </HStack>
-              )}
-              {/**
-               * Using `display: none` instead of conditional rendering or Fade wrapper so these
-               * expensive components don't rerender but do get removed from the layout
-               */}
-              <HStack
-                flex="1 0 auto"
-                justifyContent="flex-end"
-                sx={!isOpen && { display: "none" }}
-                animation="slideFadeIn .2s"
-              >
-                <MemberCount memberCount={role.memberCount} roleId={role.id} />
+                    <RoleCardMemberCount
+                      memberCount={role.memberCount}
+                      lastSyncedAt={role.lastSyncedAt}
+                      roleId={role.id}
+                    />
 
-                {isAdmin && (
-                  <>
-                    <Spacer m="0 !important" />
-                    <DynamicEditRole roleId={role.id} />
-                  </>
+                    {isAdmin && isDetailed && (
+                      <div className="ml-auto">
+                        <DynamicEditRole roleId={role.id} />
+                      </div>
+                    )}
+                  </m.div>
+                ) : (
+                  <m.div
+                    key="reward-icons"
+                    className="flex flex-shrink-0 flex-grow basis-auto items-center justify-end md:justify-normal"
+                    initial="open"
+                    animate="closed"
+                    exit="open"
+                    variants={rewardIconContainerAnimationVariants}
+                  >
+                    {role.rolePlatforms?.map((platform) => {
+                      const guildPlatform = guildPlatforms?.find(
+                        (p) => p.id === platform.guildPlatformId
+                      )
+
+                      return (
+                        <m.div
+                          variants={rewardIconAnimationVariants}
+                          className="-mr-2 rounded-full border-2 border-card"
+                        >
+                          <RewardIcon
+                            rolePlatformId={platform.id}
+                            guildPlatform={guildPlatform}
+                          />
+                        </m.div>
+                      )
+                    })}
+                  </m.div>
                 )}
-              </HStack>
-            </HStack>
+              </AnimatePresence>
+            </RoleHeader>
+
             {role.description && (
-              <SlideFade
-                offsetY={10}
-                in={isOpen}
-                /**
-                 * Spreading inert because it's not added to @types/react yet:
-                 * https://github.com/DefinitelyTyped/DefinitelyTyped/pull/60822
-                 */
-                {...(!isOpen && { inert: "true" })}
-              >
-                <Box pt={6} wordBreak="break-word">
-                  {parseDescription(role.description)}
-                </Box>
-              </SlideFade>
+              <RoleDescription
+                role={role}
+                // boolean values didn't work, I guess that's a bug
+                inert={!isOpen ? ("true" as unknown as boolean) : undefined}
+                className={cn("translate-y-2 opacity-0 duration-200", {
+                  "translate-y-0 opacity-100": isOpen,
+                })}
+              />
             )}
-            <Box pt={6} mt="auto">
-              {role.rolePlatforms?.map((platform, i) => (
-                <SlideFade
-                  key={platform.guildPlatformId}
-                  offsetY={10}
-                  in={isOpen}
-                  transition={{ enter: { delay: i * 0.1 } }}
-                  /**
-                   * Spreading inert because it's not added to @types/react yet:
-                   * https://github.com/DefinitelyTyped/DefinitelyTyped/pull/60822
-                   */
-                  {...(!isOpen && { inert: "true" })}
-                >
-                  <Reward platform={platform} role={role} withLink withMotionImg />
-                </SlideFade>
-              ))}
-              {role.hiddenRewards && (
-                <RewardDisplay
-                  label={"Some secret rewards"}
-                  icon={<Question size={25} />}
+
+            {role.rolePlatforms?.length > 0 && (
+              <DynamicRoleRewards role={role} isOpen={isOpen} />
+            )}
+          </div>
+          <RoleRequirementsSection isOpen={isOpen}>
+            <RoleRequirementsSectionHeader isOpen={isOpen}>
+              {!isMobile && (
+                <AccessIndicator
+                  roleId={role.id}
+                  isOpen={isOpen}
+                  onToggle={onToggle}
                 />
               )}
-            </Box>
-          </Flex>
-          <Flex
-            direction="column"
-            p={5}
-            bgColor={isOpen && requirementsSectionBgColor}
-            borderLeftWidth={{ base: 0, md: 1 }}
-            borderLeftColor={isOpen ? requirementsSectionBorderColor : "transparent"}
-            transition="background .2s"
-            // Card's `overflow: clip` isn't enough in Safari
-            borderTopRightRadius={{ md: "2xl" }}
-            borderBottomRightRadius={{ md: "2xl" }}
-            pos="relative"
-          >
-            <HStack
-              mb={{ base: 4, md: 6 }}
-              transform={!isOpen && "translateY(10px)"}
-              transition="transform .2s"
-            >
-              <Text
-                as="span"
-                mt="1"
-                mr="2"
-                fontSize="xs"
-                fontWeight="bold"
-                color="gray"
-                textTransform="uppercase"
-                noOfLines={1}
-                opacity={isOpen ? 1 : 0}
-                pointerEvents={!isOpen ? "none" : "auto"}
-                transition="opacity .2s"
-              >
-                Requirements to qualify
-              </Text>
-              <Spacer />
-              {!isMobile && (
-                <AccessIndicator roleId={role.id} {...{ isOpen, onToggle }} />
-              )}
-            </HStack>
-            <RoleRequirements role={role} isOpen={isOpen} />
-          </Flex>
-        </SimpleGrid>
-      </Collapse>
-      {isMobile && <AccessIndicator roleId={role.id} {...{ isOpen, onToggle }} />}
-    </Card>
-  )
-})
+            </RoleRequirementsSectionHeader>
+            <RoleRequirements role={role} isOpen={isOpen} withScroll />
+          </RoleRequirementsSection>
+        </m.div>
 
-export default RoleCard
+        {isMobile && <AccessIndicator roleId={role.id} {...{ isOpen, onToggle }} />}
+      </Card>
+    </LazyMotion>
+  )
+}
+
+export { RoleCard }

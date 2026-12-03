@@ -1,17 +1,17 @@
 import {
-  AlertDialogBody,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogOverlay,
-  FormLabel,
+  Alert,
+  AlertDescription,
+  AlertIcon,
+  Box,
+  Text,
   useDisclosure,
 } from "@chakra-ui/react"
-import Button from "components/common/Button"
-import { Alert } from "components/common/Modal"
+import useRemoveGuildPlatform from "components/[guild]/AccessHub/hooks/useRemoveGuildPlatform"
 import DeleteButton from "components/[guild]/DeleteButton"
-import ShouldKeepPlatformAccesses from "components/[guild]/ShouldKeepPlatformAccesses"
-import { useRef, useState } from "react"
+import useGuild from "components/[guild]/hooks/useGuild"
+import useRole from "components/[guild]/hooks/useRole"
+import ConfirmationAlert from "components/create-guild/Requirements/components/ConfirmationAlert"
+import { PlatformType, Role } from "types"
 import useDeleteRole from "./hooks/useDeleteRole"
 
 type Props = {
@@ -20,58 +20,76 @@ type Props = {
 }
 
 const DeleteRoleButton = ({ roleId, onDrawerClose }: Props): JSX.Element => {
-  const [removeAccess, setRemoveAccess] = useState(false)
   const { isOpen, onOpen, onClose } = useDisclosure()
-  const cancelRef = useRef()
+  const { id } = useGuild()
 
   const onSuccess = () => {
     onClose()
     onDrawerClose()
   }
 
-  const { onSubmit, isLoading, signLoadingText } = useDeleteRole(roleId, onSuccess)
+  const { onSubmit, isLoading, isSigning } = useDeleteRole(roleId, onSuccess)
+
+  const roleResponse = useRole(id, roleId)
+  const role = roleResponse as unknown as Role
+  const { guildPlatforms } = useGuild(id)
+
+  const dynamicRolePlatforms = role?.rolePlatforms.filter((rp) => rp.dynamicAmount)
+
+  const tokenRolePlatform = dynamicRolePlatforms.find((rp) => {
+    const guildPlatform = guildPlatforms.find((gp) => gp.id === rp.guildPlatformId)
+    return !!guildPlatform && guildPlatform.platformId === PlatformType.ERC20
+  })
+
+  const { onSubmit: deleteTokenReward, isLoading: tokenRewardDeleteLoading } =
+    useRemoveGuildPlatform(tokenRolePlatform?.guildPlatformId, {
+      onSuccess: onSubmit,
+    })
+
+  const handleDelete = async () => {
+    if (tokenRolePlatform) {
+      await deleteTokenReward()
+      return
+    }
+    onSubmit()
+  }
 
   return (
     <>
       <DeleteButton label="Delete role" onClick={onOpen} />
-      <Alert
-        leastDestructiveRef={cancelRef}
-        {...{ isOpen, onClose }}
-        size="xl"
-        colorScheme={"dark"}
-      >
-        <AlertDialogOverlay>
-          <AlertDialogContent>
-            <AlertDialogHeader>Delete role</AlertDialogHeader>
-            <AlertDialogBody>
-              <FormLabel mb="3">
-                What to do with existing members on the platforms?
-              </FormLabel>
-              <ShouldKeepPlatformAccesses
-                keepAccessDescription="Everything on the platforms will remain as is for existing members, but accesses by this role won’t be managed anymore"
-                revokeAccessDescription="Existing members will lose every access granted by this role"
-                onChange={(newValue) => setRemoveAccess(newValue === "true")}
-                value={removeAccess as any}
-              />
-            </AlertDialogBody>
-            <AlertDialogFooter>
-              <Button ref={cancelRef} onClick={onClose}>
-                Cancel
-              </Button>
-              <Button
-                data-test="delete-role-confirmation-button"
-                colorScheme="red"
-                ml={3}
-                isLoading={isLoading}
-                loadingText={signLoadingText || "Deleting"}
-                onClick={() => onSubmit({ removePlatformAccess: removeAccess })}
-              >
-                Delete
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialogOverlay>
-      </Alert>
+      <ConfirmationAlert
+        isLoading={isLoading || tokenRewardDeleteLoading}
+        loadingText={isSigning && "Check your wallet"}
+        isOpen={isOpen}
+        onClose={onClose}
+        onConfirm={handleDelete}
+        title="Delete role"
+        description={
+          !!tokenRolePlatform ? (
+            <Alert status="warning">
+              <AlertIcon mt={0} />
+              <Box>
+                <Text fontWeight={"bold"}>Token reward on role</Text>
+                <AlertDescription>
+                  If you delete the role, the token reward will also be deleted, and
+                  you will not be able to withdraw funds from the reward pool through
+                  Guild.{" "}
+                  <Text fontWeight={"medium"} display="inline">
+                    Make sure to withdraw all funds before deletion if needed!
+                  </Text>
+                  <Text colorScheme={"gray"} fontSize={"sm"} mt={2}>
+                    You will be asked for your verifying signature two times, to
+                    delete both the reward and the role.
+                  </Text>
+                </AlertDescription>
+              </Box>
+            </Alert>
+          ) : (
+            "Are you sure you want to delete this role?"
+          )
+        }
+        confirmationText="Delete"
+      />
     </>
   )
 }

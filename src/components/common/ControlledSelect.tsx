@@ -1,4 +1,4 @@
-import { useController, UseControllerProps } from "react-hook-form"
+import { UseControllerProps, useController } from "react-hook-form"
 import { SelectOption } from "types"
 import StyledSelect from "./StyledSelect"
 import { StyledSelectProps } from "./StyledSelect/StyledSelect"
@@ -7,7 +7,7 @@ type Props = {
   rules?: Record<string, any>
   beforeOnChange?: (newValue: SelectOption) => void
   afterOnChange?: (newValue: SelectOption) => void
-  fallbackValue?: SelectOption
+  fallbackValue?: SelectOption<any> // TODO: we could use a generic here & infer the type from the "options" prop
 } & StyledSelectProps &
   UseControllerProps
 
@@ -20,6 +20,7 @@ const ControlledSelect = ({
   options,
   defaultValue,
   fallbackValue,
+  isCopyable,
   ...rest
 }: Props): JSX.Element => {
   const {
@@ -50,6 +51,7 @@ const ControlledSelect = ({
         afterOnChange?.(newValue)
       }}
       onBlur={onBlur}
+      isCopyable={isCopyable}
       {...rest}
     />
   )

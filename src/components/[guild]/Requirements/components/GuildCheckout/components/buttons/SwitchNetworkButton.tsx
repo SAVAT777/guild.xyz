@@ -1,25 +1,28 @@
 import { Collapse } from "@chakra-ui/react"
-import { useWeb3React } from "@web3-react/core"
 import Button from "components/common/Button"
-import { useWeb3ConnectionManager } from "components/_app/Web3ConnectionManager"
+import useTriggerNetworkChange from "hooks/useTriggerNetworkChange"
+import { useAccount } from "wagmi"
 
 type Props = {
   targetChainId: number
+  hidden?: boolean
 }
 
-const SwitchNetworkButton = ({ targetChainId }: Props): JSX.Element => {
-  const { chainId } = useWeb3React()
+const SwitchNetworkButton = ({ targetChainId, hidden }: Props): JSX.Element => {
+  const { isConnected, chainId } = useAccount()
 
   const { requestNetworkChange, isNetworkChangeInProgress } =
-    useWeb3ConnectionManager()
+    useTriggerNetworkChange()
 
   return (
-    <Collapse in={chainId !== targetChainId}>
+    <Collapse in={!hidden && isConnected && chainId !== targetChainId}>
       <Button
+        data-test="switch-network-button"
         size="lg"
         colorScheme="blue"
         isLoading={isNetworkChangeInProgress}
         loadingText="Check your wallet"
+        flexShrink={0}
         onClick={() => requestNetworkChange(targetChainId)}
         w="full"
       >

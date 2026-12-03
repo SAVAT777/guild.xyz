@@ -11,17 +11,19 @@ import {
   Text,
   Tooltip,
 } from "@chakra-ui/react"
+import { Question } from "@phosphor-icons/react"
 import Button from "components/common/Button"
 import FormErrorMessage from "components/common/FormErrorMessage"
-import { Question } from "phosphor-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Controller, useFormContext } from "react-hook-form"
 import { Requirement } from "types"
+import capitalize from "utils/capitalize"
 import parseFromObject from "utils/parseFromObject"
 
 type Props = {
   baseFieldPath: string
-  field: Requirement
+  field?: Requirement
+  label?: string
   format?: "INT" | "FLOAT"
   hideSetMaxButton?: boolean
 }
@@ -29,6 +31,7 @@ type Props = {
 const MinMaxAmount = ({
   baseFieldPath,
   field,
+  label = "amount",
   format = "INT",
   hideSetMaxButton = false,
 }: Props): JSX.Element => {
@@ -40,28 +43,30 @@ const MinMaxAmount = ({
 
   const [showMax, setShowMax] = useState(!isNaN(field?.data?.maxAmount))
 
-  const toggleShowMax = () => setShowMax(!showMax)
-
-  useEffect(() => {
-    if (showMax) return
-    unregister(`${baseFieldPath}.data.maxAmount`)
-  }, [showMax])
+  const toggleShowMax = () =>
+    setShowMax((prevValue) => {
+      const newValue = !prevValue
+      if (!newValue) unregister(`${baseFieldPath}.data.maxAmount`)
+      return newValue
+    })
 
   const handleChange = (newValue, onChange) => {
     if (/^[0-9]*\.0*$/i.test(newValue)) return onChange(newValue)
     const parsedValue = format === "INT" ? parseInt(newValue) : parseFloat(newValue)
-    return onChange(isNaN(parsedValue) ? "" : parsedValue)
+    return onChange(isNaN(parsedValue) ? undefined : parsedValue)
   }
 
   return (
     <FormControl>
       <Flex justifyContent={"space-between"} w="full">
         <HStack mb={2} spacing={0}>
-          <FormLabel mb={0}>{showMax ? "Amount:" : "Minimum amount:"}</FormLabel>
+          <FormLabel mb={0}>
+            {showMax ? `${capitalize(label)}:` : `Minimum ${label}:`}
+          </FormLabel>
 
           {showMax && (
             <Tooltip
-              label={`min <= amount to hold ${format === "INT" ? "<=" : "<"} max`}
+              label={`min <= ${label} to hold ${format === "INT" ? "<=" : "<"} max`}
             >
               <Question color="gray" />
             </Tooltip>
@@ -75,7 +80,7 @@ const MinMaxAmount = ({
             onClick={toggleShowMax}
           >
             <Text colorScheme={"gray"}>
-              {showMax ? "remove max amount" : "+ set max amount"}
+              {showMax ? `remove max ${label}` : `+ set max ${label}`}
             </Text>
           </Button>
         )}
@@ -91,7 +96,7 @@ const MinMaxAmount = ({
             rules={{
               min: {
                 value: 0,
-                message: "Amount must be positive",
+                message: `${capitalize(label)} must be positive`,
               },
             }}
             render={({ field: { onChange, onBlur, value, ref } }) => (
@@ -132,13 +137,13 @@ const MinMaxAmount = ({
                   required: "This field is required.",
                   min: {
                     value: 0,
-                    message: "Amount must be positive",
+                    message: `${capitalize(label)} must be positive`,
                   },
                 }}
                 render={({ field: { onChange, onBlur, value, ref } }) => (
                   <NumberInput
                     ref={ref}
-                    value={value ?? undefined}
+                    value={value ?? ""}
                     onChange={(newValue) => handleChange(newValue, onChange)}
                     onBlur={onBlur}
                     min={0}

@@ -1,19 +1,36 @@
 import {
   Divider,
   FormControl,
+  FormHelperText,
   FormLabel,
   HStack,
+  IconButton,
   Input,
+  InputGroup,
+  InputLeftAddon,
+  InputRightElement,
+  NumberDecrementStepper,
+  NumberIncrementStepper,
+  NumberInput,
+  NumberInputField,
+  NumberInputStepper,
+  Popover,
+  PopoverArrow,
+  PopoverBody,
+  PopoverContent,
+  PopoverTrigger,
   Stack,
-  Tooltip,
+  Text,
+  TextProps,
 } from "@chakra-ui/react"
+import { Info, Plus, X } from "@phosphor-icons/react"
+import Button from "components/common/Button"
 import ControlledSelect from "components/common/ControlledSelect"
+import { DataBlockWithCopy } from "components/common/DataBlockWithCopy"
 import FormErrorMessage from "components/common/FormErrorMessage"
-import { Chain, RPC } from "connectors"
-import { Info } from "phosphor-react"
-import { useEffect, useMemo } from "react"
-import { Controller, useFormContext, useWatch } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { useMemo } from "react"
+import { Controller, useFieldArray, useFormContext, useWatch } from "react-hook-form"
+import { RequirementFormProps } from "requirements/types"
 import parseFromObject from "utils/parseFromObject"
 import ChainPicker from "../common/ChainPicker"
 import useAbi from "./hooks/useAbi"
@@ -25,6 +42,7 @@ const getParamTypes = (params) => params.map((param) => param.type).join(",")
 const ContractStateForm = ({ baseFieldPath }: RequirementFormProps) => {
   const {
     control,
+    register,
     setValue,
     clearErrors,
     formState: { errors, touchedFields },
@@ -34,13 +52,20 @@ const ContractStateForm = ({ baseFieldPath }: RequirementFormProps) => {
   const address = useWatch({ name: `${baseFieldPath}.address` })
   const method = useWatch({ name: `${baseFieldPath}.data.id` })
   const resultIndex = useWatch({ name: `${baseFieldPath}.data.resultIndex` })
+  const resultMatch = useWatch({ name: `${baseFieldPath}.data.resultMatch` })
+  const expectedValue = useWatch({ name: `${baseFieldPath}.data.expected` })
 
-  // Reset form on chain change
-  const resetForm = () => {
-    setValue(`${baseFieldPath}.address`, "")
+  const resetFormWithoutAddress = () => {
     setValue(`${baseFieldPath}.data.id`, "")
     setValue(`${baseFieldPath}.data.resultIndex`, undefined)
     setValue(`${baseFieldPath}.data.expected`, "")
+    setValue(`${baseFieldPath}.data.params`, [])
+  }
+
+  const resetForm = () => {
+    setValue(`${baseFieldPath}.address`, "")
+    resetFormWithoutAddress()
+
     clearErrors([`${baseFieldPath}.address`])
   }
 
@@ -64,11 +89,7 @@ const ContractStateForm = ({ baseFieldPath }: RequirementFormProps) => {
   )
 
   const methodData = useMemo(
-    () =>
-      abi &&
-      method &&
-      (abi.find((m) => m.name === method.split("(")[0]) ||
-        setValue(`${baseFieldPath}.data.id`, null)),
+    () => abi && method && abi.find((m) => m.name === method.split("(")[0]),
     [abi, method]
   )
 
@@ -82,11 +103,6 @@ const ContractStateForm = ({ baseFieldPath }: RequirementFormProps) => {
     [methodData]
   )
 
-  useEffect(() => {
-    if (!touchedFields.data?.resultIndex) return
-    setValue(`${baseFieldPath}.data.resultIndex`, 0)
-  }, [outputOptions])
-
   const outputType = outputOptions?.[resultIndex ?? 0]?.type
 
   const resultMatchOptions = useMemo(() => {
@@ -94,21 +110,27 @@ const ContractStateForm = ({ baseFieldPath }: RequirementFormProps) => {
     if (isDisabled) setValue(`${baseFieldPath}.data.resultMatch`, "=")
 
     return [
-      { label: "=", value: "=" },
-      { label: "<", value: "<", isDisabled },
-      { label: ">", value: ">", isDisabled },
-      { label: "<=", value: "<=", isDisabled },
-      { label: ">=", value: ">=", isDisabled },
+      { label: "=", value: "=", text: "equal to" },
+      { label: "<", value: "<", text: "less than", isDisabled },
+      { label: ">", value: ">", text: "greater than", isDisabled },
+      { label: "<=", value: "<=", text: "less than or equal to", isDisabled },
+      { label: ">=", value: ">=", text: "greater than or equal to", isDisabled },
     ]
-  }, [outputType])
+  }, [setValue, baseFieldPath, outputType])
+
+  const shouldRenderSimpleInputs = Array.isArray(abi) && !abi.length
+  const {
+    fields: paramsFields,
+    append: appendParam,
+    remove: removeParam,
+  } = useFieldArray({
+    name: `${baseFieldPath}.data.params`,
+  })
 
   return (
     <Stack spacing={4} alignItems="start">
       <ChainPicker
         controlName={`${baseFieldPath}.chain` as const}
-        supportedChains={Object.entries(RPC)
-          .filter(([, rpcData]) => !!rpcData.apiUrl)
-          .map(([chainIdentifier]) => chainIdentifier as Chain)}
         onChange={resetForm}
       />
 
@@ -134,7 +156,10 @@ const ContractStateForm = ({ baseFieldPath }: RequirementFormProps) => {
               ref={ref}
               placeholder="Paste address"
               value={value ?? ""}
-              onChange={onChange}
+              onChange={(e) => {
+                onChange(e)
+                resetFormWithoutAddress()
+              }}
               onBlur={onBlur}
             />
           )}
@@ -145,89 +170,195 @@ const ContractStateForm = ({ baseFieldPath }: RequirementFormProps) => {
             parseFromObject(errors, baseFieldPath)?.address?.message}
         </FormErrorMessage>
       </FormControl>
-      <FormControl isRequired isDisabled={!abi}>
+
+      <FormControl isRequired>
         <FormLabel>Method:</FormLabel>
 
-        <ControlledSelect
-          name={`${baseFieldPath}.data.id`}
-          rules={{ required: "This field is required." }}
-          isClearable
-          isLoading={isAbiValidating}
-          options={methodOptions}
-          placeholder="Choose method"
-        />
+        {shouldRenderSimpleInputs ? (
+          <>
+            <Input {...register(`${baseFieldPath}.data.id`)} />
+            <FormHelperText>Example: balanceOf(address)(uint256)</FormHelperText>
+          </>
+        ) : (
+          <ControlledSelect
+            name={`${baseFieldPath}.data.id`}
+            rules={{ required: "This field is required." }}
+            isClearable
+            isLoading={isAbiValidating}
+            options={methodOptions}
+            placeholder="Choose method"
+          />
+        )}
 
         <FormErrorMessage>
           {parseFromObject(errors, baseFieldPath)?.data?.id}
         </FormErrorMessage>
       </FormControl>
-      {methodData?.inputs?.map((input, i) => (
-        <FormControl
-          key={`${input.name}${i}`}
-          isRequired
-          isInvalid={
-            error || parseFromObject(errors, baseFieldPath)?.data?.params?.[i]
-          }
-        >
-          <HStack mb="2" spacing="0">
-            <FormLabel mb="0">{`${i + 1}. input param: ${input.name}`}</FormLabel>
-            {input.type === "address" && (
-              <Tooltip
-                label={
-                  "'USER_ADDRESS' autofills the actual user's address when checking access"
-                }
-              >
-                <Info />
-              </Tooltip>
-            )}
-          </HStack>
 
-          <Controller
-            name={`${baseFieldPath}.data.params.${i}` as const}
-            control={control}
-            shouldUnregister
-            // rules={{ required: "This field is required." }}
-            defaultValue={input.type === "address" ? "USER_ADDRESS" : ""}
-            render={({ field: { onChange, onBlur, value, ref } }) => (
-              <Input
-                ref={ref}
-                placeholder={`${input.type}`}
-                value={value ?? ""}
-                onChange={onChange}
-                onBlur={onBlur}
+      {shouldRenderSimpleInputs ? (
+        <>
+          <Stack spacing={1}>
+            <Text fontWeight="medium">Params:</Text>
+            <UserAddressHelperText fontSize="sm" colorScheme="gray" />
+          </Stack>
+
+          {paramsFields.map((field, i) => (
+            <FormControl key={field.id}>
+              <FormLabel>{`${i + 1}. param:`}</FormLabel>
+              <InputGroup>
+                <Input {...register(`${baseFieldPath}.data.params.${i}.value`)} />
+                <InputRightElement>
+                  <IconButton
+                    aria-label="Remove parameter"
+                    icon={<X />}
+                    size="xs"
+                    variant="ghost"
+                    rounded="full"
+                    onClick={() => removeParam(i)}
+                  />
+                </InputRightElement>
+              </InputGroup>
+            </FormControl>
+          ))}
+
+          <Button
+            w="full"
+            leftIcon={<Plus />}
+            onClick={() => appendParam({ value: "" })}
+          >
+            Add parameter
+          </Button>
+        </>
+      ) : (
+        <>
+          {methodData?.inputs?.map((input, i) => (
+            <FormControl
+              key={`${input.name}${i}`}
+              isRequired
+              isInvalid={
+                error || !!parseFromObject(errors, baseFieldPath)?.data?.params?.[i]
+              }
+            >
+              <HStack mb="2" spacing="0">
+                <FormLabel mb="0">{`${i + 1}. input param: ${
+                  input.name
+                }`}</FormLabel>
+                {input.type === "address" && (
+                  <Popover trigger="hover">
+                    <PopoverTrigger>
+                      <Info />
+                    </PopoverTrigger>
+                    <PopoverContent>
+                      <PopoverArrow />
+                      <PopoverBody>
+                        <UserAddressHelperText />
+                      </PopoverBody>
+                    </PopoverContent>
+                  </Popover>
+                )}
+              </HStack>
+
+              <Controller
+                name={`${baseFieldPath}.data.params.${i}.value` as const}
+                control={control}
+                shouldUnregister
+                defaultValue={input.type === "address" ? "USER_ADDRESS" : ""}
+                render={({ field: { onChange, onBlur, value, ref } }) => (
+                  <Input
+                    ref={ref}
+                    placeholder={`${input.type}`}
+                    value={value ?? ""}
+                    onChange={onChange}
+                    onBlur={onBlur}
+                  />
+                )}
               />
-            )}
-          />
 
-          <FormErrorMessage>
-            {parseFromObject(errors, baseFieldPath)?.data?.params?.[i]}
-          </FormErrorMessage>
-        </FormControl>
-      ))}
+              <FormErrorMessage>
+                {parseFromObject(errors, baseFieldPath)?.data?.params?.[i]?.message}
+              </FormErrorMessage>
+            </FormControl>
+          ))}
+        </>
+      )}
 
       <Divider />
 
-      <FormControl isRequired isDisabled={!method}>
+      <FormControl
+        isRequired
+        isInvalid={!!parseFromObject(errors, baseFieldPath)?.data?.resultIndex}
+        isDisabled={!method}
+      >
         <FormLabel>Expected output:</FormLabel>
 
-        {outputOptions?.length > 1 && (
-          <ControlledSelect
+        <FormHelperText mb="2">
+          Output param indexes start from 0, i.e. the first output param index is 0
+        </FormHelperText>
+
+        {shouldRenderSimpleInputs ? (
+          <Controller
             name={`${baseFieldPath}.data.resultIndex`}
+            control={control}
             defaultValue={0}
-            rules={{ required: "This field is required." }}
-            isLoading={isAbiValidating}
-            options={outputOptions}
-            placeholder="Choose output param"
-            chakraStyles={{ container: { mb: 2 } } as any}
+            rules={{
+              required: "This field is required.",
+              min: {
+                value: 0,
+                message: "Must be positive",
+              },
+            }}
+            render={({ field: { onChange, onBlur, value, ref } }) => (
+              <InputGroup>
+                <InputLeftAddon>Output param index</InputLeftAddon>
+                <NumberInput
+                  ref={ref}
+                  value={value}
+                  defaultValue={0}
+                  onChange={(_, valueAsNumber) =>
+                    onChange(!isNaN(valueAsNumber) ? valueAsNumber : "")
+                  }
+                  onBlur={onBlur}
+                  min={0}
+                >
+                  <NumberInputField borderLeftRadius={0} />
+                  <NumberInputStepper>
+                    <NumberIncrementStepper />
+                    <NumberDecrementStepper />
+                  </NumberInputStepper>
+                </NumberInput>
+              </InputGroup>
+            )}
           />
+        ) : (
+          outputOptions?.length > 1 && (
+            <ControlledSelect
+              name={`${baseFieldPath}.data.resultIndex`}
+              defaultValue={0}
+              rules={{ required: "This field is required." }}
+              isLoading={isAbiValidating}
+              options={outputOptions}
+              placeholder="Choose output param"
+              chakraStyles={{ container: (base) => ({ ...base, mb: 2 }) }}
+            />
+          )
         )}
 
+        <FormErrorMessage>
+          {parseFromObject(errors, baseFieldPath)?.data?.resultIndex?.message}
+        </FormErrorMessage>
+      </FormControl>
+
+      <FormControl
+        isDisabled={!method}
+        isInvalid={!!parseFromObject(errors, baseFieldPath)?.data?.expected}
+        mt="-4"
+      >
         <HStack>
           <ControlledSelect
             name={`${baseFieldPath}.data.resultMatch`}
             defaultValue={"="}
             options={resultMatchOptions}
-            chakraStyles={{ container: { w: "105px" } } as any}
+            chakraStyles={{ container: (base) => ({ ...base, w: "105px" }) }}
           />
           <Controller
             name={`${baseFieldPath}.data.expected` as const}
@@ -245,12 +376,29 @@ const ContractStateForm = ({ baseFieldPath }: RequirementFormProps) => {
             )}
           />
         </HStack>
+        {resultMatch && (
+          <FormHelperText>
+            {`Satisfied when the method result for the user is ${
+              resultMatchOptions.find((option) => option.value === resultMatch).text
+            } ${expectedValue || "the provided value"}`}
+          </FormHelperText>
+        )}
+
         <FormErrorMessage>
-          {parseFromObject(errors, baseFieldPath)?.data?.expected}
+          {parseFromObject(errors, baseFieldPath)?.data?.expected?.message}
         </FormErrorMessage>
       </FormControl>
     </Stack>
   )
 }
+
+const UserAddressHelperText = (props: TextProps) => (
+  <Text display="inline" {...props}>
+    <DataBlockWithCopy text="USER_ADDRESS">USER_ADDRESS</DataBlockWithCopy>
+    <Text as="span" ml={1}>
+      autofills the actual user's address when checking access
+    </Text>
+  </Text>
+)
 
 export default ContractStateForm

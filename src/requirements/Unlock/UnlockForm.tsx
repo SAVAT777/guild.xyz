@@ -8,17 +8,15 @@ import {
 import ControlledSelect from "components/common/ControlledSelect"
 import FormErrorMessage from "components/common/FormErrorMessage"
 import OptionImage from "components/common/StyledSelect/components/CustomSelectOption/components/OptionImage"
-import { Chains } from "connectors"
 import { useMemo } from "react"
 import { useFormContext, useWatch } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { RequirementFormProps } from "requirements/types"
 import parseFromObject from "utils/parseFromObject"
+import { Chain } from "wagmiConfig/chains"
 import ChainPicker from "../common/ChainPicker"
 import useLocks, { CHAINS_ENDPOINTS } from "./hooks/useLocks"
 
-const supportedChains = Object.keys(CHAINS_ENDPOINTS).map(
-  (chainId) => Chains[chainId]
-)
+const supportedChains = Object.keys(CHAINS_ENDPOINTS) as Chain[]
 
 const customFilterOption = (candidate, input) =>
   candidate.label?.toLowerCase().includes(input?.toLowerCase()) ||
@@ -93,5 +91,4 @@ const UnlockForm = ({ baseFieldPath }: RequirementFormProps): JSX.Element => {
   )
 }
 
-export { supportedChains as unlockSupportedChains }
 export default UnlockForm

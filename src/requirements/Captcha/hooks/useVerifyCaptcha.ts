@@ -1,28 +1,38 @@
-import useAccess from "components/[guild]/hooks/useAccess"
-import useShowErrorToast from "hooks/useShowErrorToast"
+import { useErrorToast } from "@/components/ui/hooks/useErrorToast"
+import { useToast } from "@/components/ui/hooks/useToast"
 import useSubmit from "hooks/useSubmit"
-import useToast from "hooks/useToast"
 import fetcher from "utils/fetcher"
 
-const verifycCaptcha = ({ callback, token }: { callback: string; token: string }) =>
-  fetcher(callback, {
+const verifyCaptcha = (
+  { callback, token }: { callback: string; token: string } = {
+    callback: "",
+    token: "",
+  }
+) => {
+  if (!callback) throw new Error("Invalid or missing callback")
+  if (!token) throw new Error("Invalid or missing token")
+
+  return fetcher(callback, {
     body: {
       token,
     },
   })
+}
 
-const useVerifyCaptcha = () => {
-  const showErrorToast = useShowErrorToast()
-  const toast = useToast()
+const useVerifyCaptcha = (onSuccess?: () => void) => {
+  const errorToast = useErrorToast()
+  const { toast } = useToast()
 
-  const { mutate } = useAccess()
-
-  return useSubmit(verifycCaptcha, {
-    onError: () => showErrorToast("Couldn't verify CAPTCHA"),
+  return useSubmit(verifyCaptcha, {
+    onError: (error) => {
+      const errorMsg = "Couldn't verify CAPTCHA"
+      const correlationId = error.correlationId
+      errorToast(correlationId ? { error: errorMsg, correlationId } : errorMsg)
+    },
     onSuccess: () => {
-      mutate()
+      onSuccess?.()
       toast({
-        status: "success",
+        variant: "success",
         title: "Successful verification",
       })
     },

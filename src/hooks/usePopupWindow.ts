@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { isMobile } from "react-device-detect"
 
 type WindowFeatures = Partial<{
   width: number
@@ -19,7 +20,8 @@ const defaultWindowFeatures = {
 
 const usePopupWindow = (
   uri?: string,
-  windowFeatures: WindowFeatures = defaultWindowFeatures
+  windowFeatures: WindowFeatures = defaultWindowFeatures,
+  onClose?: () => void
 ) => {
   const [windowInstance, setWindowInstance] = useState<Window>(null)
 
@@ -42,7 +44,9 @@ const usePopupWindow = (
     setWindowInstance(
       window.open(
         typeof url === "string" ? url : uri,
-        "_blank",
+        isMobile && !url?.includes("accounts.google.com/o/oauth2")
+          ? "_self"
+          : "_blank",
         Object.entries({ ...defaultWindowFeatures, ...windowFeatures })
           .map(([key, value]) =>
             typeof value === "number" ? `${key}=${value}` : key
@@ -57,6 +61,7 @@ const usePopupWindow = (
     const timer = setInterval(() => {
       if (windowInstance.closed) {
         setWindowInstance(null)
+        onClose?.()
       }
     }, 1000)
     return () => clearInterval(timer)

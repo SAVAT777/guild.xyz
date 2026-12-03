@@ -1,26 +1,47 @@
-import { useEffect, useRef, useState } from "react"
+import {
+  Dispatch,
+  MutableRefObject,
+  SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 
-const useIsStuck = () => {
+/**
+ * The IntersectionObserver triggers if the element is off the viewport, so we have
+ * to set top="-1px" or bottom="-1px" on the sticky element instead of 0
+ */
+const useIsStuck = (
+  setIsStuck?: Dispatch<SetStateAction<boolean>>
+): { ref: MutableRefObject<null>; isStuck?: boolean } => {
   const ref = useRef(null)
-  const [isStuck, setIsStuck] = useState(false)
+  const [isStuck, setIsStuckLocal] = useState(false)
+  const setIsStuckActive = setIsStuck ?? setIsStuckLocal
 
   useEffect(() => {
-    const current = ref.current || null
-    const defaultOffsetTop = window.pageYOffset + current.getBoundingClientRect().top
+    if (!ref.current) return
+    const cachedRef = ref.current
+    const topOffsetPx = parseInt(getComputedStyle(cachedRef).top) + 1
+    const bottomOffsetPx = parseInt(getComputedStyle(cachedRef).bottom) + 1
 
-    const handleScroll = () => {
-      const scroll = document.documentElement.scrollTop
-      setIsStuck(scroll > defaultOffsetTop)
-    }
+    const observer = new IntersectionObserver(
+      ([e]) => {
+        setIsStuckActive(
+          !e.isIntersecting &&
+            (e.boundingClientRect.top < topOffsetPx ||
+              e.boundingClientRect.bottom > bottomOffsetPx)
+        )
+      },
+      {
+        threshold: [1],
+        rootMargin: `-${topOffsetPx || 0}px 0px 0px ${bottomOffsetPx || 0}px`,
+      }
+    )
+    observer.observe(cachedRef)
+    return () => observer.unobserve(cachedRef)
+  }, [ref])
 
-    window.addEventListener("scroll", handleScroll)
-
-    return () => {
-      window.removeEventListener("scroll", handleScroll)
-    }
-  }, [])
-
-  return { ref, isStuck }
+  return { ref, isStuck: setIsStuck ? undefined : isStuck }
 }
 
 export default useIsStuck

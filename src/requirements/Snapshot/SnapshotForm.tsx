@@ -2,7 +2,8 @@ import { Divider, FormControl, FormLabel, Stack } from "@chakra-ui/react"
 import ControlledSelect from "components/common/ControlledSelect"
 import FormErrorMessage from "components/common/FormErrorMessage"
 import { useFormContext, useFormState, useWatch } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { PROVIDER_TYPES } from "requirements/requirementProvidedValues"
+import { RequirementFormProps, RequirementType } from "requirements/types"
 import parseFromObject from "utils/parseFromObject"
 import FollowSince from "./components/FollowSince"
 import MajorityVotes from "./components/MajorityVotes"
@@ -60,7 +61,11 @@ const snapshotRequirementTypes = [
   },
 ]
 
-const SnapshotForm = ({ baseFieldPath }: RequirementFormProps): JSX.Element => {
+const SnapshotForm = ({
+  baseFieldPath,
+  field,
+  providerTypesOnly,
+}: RequirementFormProps): JSX.Element => {
   const { resetField } = useFormContext()
 
   const type = useWatch({ name: `${baseFieldPath}.type` })
@@ -68,6 +73,11 @@ const SnapshotForm = ({ baseFieldPath }: RequirementFormProps): JSX.Element => {
   const { errors } = useFormState()
 
   const selected = snapshotRequirementTypes.find((reqType) => reqType.value === type)
+  const isEditMode = !!field?.id
+
+  const options = snapshotRequirementTypes.filter((el) =>
+    providerTypesOnly ? PROVIDER_TYPES.includes(el.value as RequirementType) : true
+  )
 
   return (
     <Stack spacing={4} alignItems="start" w="full">
@@ -79,10 +89,11 @@ const SnapshotForm = ({ baseFieldPath }: RequirementFormProps): JSX.Element => {
         <ControlledSelect
           name={`${baseFieldPath}.type`}
           rules={{ required: "It's required to select a type" }}
-          options={snapshotRequirementTypes}
+          options={options}
           beforeOnChange={() =>
             resetField(`${baseFieldPath}.data`, { defaultValue: "" })
           }
+          isDisabled={isEditMode}
         />
 
         <FormErrorMessage>

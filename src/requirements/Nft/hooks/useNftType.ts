@@ -1,5 +1,5 @@
-import { Chain } from "connectors"
 import useSWR from "swr"
+import { Chain } from "wagmiConfig/chains"
 
 const nounsAddresses = {
   ETHEREUM: "0x9C8fF314C9Bc7F6e59A9d9225Fb22946427eDC03".toLowerCase(),
@@ -16,7 +16,7 @@ const useNftType = (
 
   const { data: nftType, isLoading } = useSWR(
     contractAddress && !isNounsContract
-      ? `/util/contractType/${contractAddress}/1/${chain}`
+      ? `/v2/util/chains/${chain}/contracts/${contractAddress}/tokens/1`
       : null,
     {
       revalidateOnFocus: false,

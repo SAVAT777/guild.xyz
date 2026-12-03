@@ -1,13 +1,9 @@
 {
-  "[typescript]": {
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "[typescript][typescriptreact]": {
     "editor.codeActionsOnSave": {
-      "source.organizeImports": true
-    }
-  },
-  "[typescriptreact]": {
-    "editor.codeActionsOnSave": {
-      "source.organizeImports": true
-    }
-  },
-  "typescript.tsdk": "node_modules/typescript/lib"
+      "quickfix.biome": "explicit",
+      "source.organizeImports.biome": "explicit"
+    },
+  }
 }

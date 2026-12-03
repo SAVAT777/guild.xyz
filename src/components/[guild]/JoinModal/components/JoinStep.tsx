@@ -1,88 +1,76 @@
-import {
-  ButtonGroup,
-  ButtonProps,
-  Circle,
-  HStack,
-  Icon,
-  Text,
-  Tooltip,
-} from "@chakra-ui/react"
-import Button from "components/common/Button"
-import { Check } from "phosphor-react"
-import React, { PropsWithChildren } from "react"
+import { Button, ButtonProps } from "@/components/ui/Button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/Tooltip"
+import { cn } from "@/lib/utils"
+import { PropsWithChildren, ReactNode } from "react"
+import { JoinStepIndicator } from "./JoinStepIndicator"
 
-type Props = {
+type JoinStepUIProps = {
   title: string
-  buttonLabel: string | JSX.Element
+  titleRightElement?: ReactNode
   isRequired?: boolean
-  isDisabled?: string
-  icon: JSX.Element
-  colorScheme: string
   isDone: boolean
-  addonButton?: JSX.Element
-} & Omit<ButtonProps, "isDisabled">
+}
+
+type JoinStepProps = {
+  disabledText?: string
+  buttonProps: ButtonProps
+} & JoinStepUIProps
 
 const JoinStep = ({
   title,
-  buttonLabel,
+  titleRightElement,
   isRequired,
-  icon,
-  colorScheme,
   isDone,
-  addonButton,
+  disabledText,
+  buttonProps,
   children,
-  ...buttonProps
-}: PropsWithChildren<Props>) => {
-  const ButtonWrapper = addonButton ? ButtonGroup : React.Fragment
-  const buttonWrapperProps = addonButton ? { isAttached: true } : {}
-
-  return (
-    <HStack>
-      <Circle
-        size="5"
-        border={"1px"}
-        {...(isDone
-          ? {
-              bg: "green.500",
-              borderColor: "green.500",
-            }
-          : { bg: "blackAlpha.100", borderColor: "whiteAlpha.100" })}
-      >
-        {isDone && <Icon as={Check} weight="bold" color={"white"} />}
-      </Circle>
-      <Text w="full" fontWeight={"bold"} noOfLines={1}>
-        {title}
-        {isRequired && (
-          <Text as="span" color={"red.300"}>
-            {` *`}
-          </Text>
-        )}
-      </Text>
-      <ButtonWrapper {...buttonWrapperProps}>
-        <Tooltip
-          isDisabled={!buttonProps.isDisabled}
-          label={buttonProps.isDisabled}
-          shouldWrapChildren
+}: PropsWithChildren<JoinStepProps>) => (
+  <JoinStepUI {...{ isDone, title, titleRightElement, isRequired }}>
+    <Tooltip open={buttonProps.disabled ? undefined : false}>
+      <TooltipTrigger className="cursor-default">
+        <Button
+          {...buttonProps}
+          disabled={isDone || buttonProps.disabled}
+          className={cn(
+            "min-w-max max-w-max shrink-0",
+            {
+              "max-w-40": isDone,
+            },
+            buttonProps.className
+          )}
         >
-          <Button
-            leftIcon={icon}
-            colorScheme={colorScheme}
-            flexShrink="0"
-            minW="max-content"
-            maxW={isDone && "40"}
-            {...buttonProps}
-            isDisabled={isDone || buttonProps.isDisabled}
-            borderRightRadius={!!addonButton && 0}
-          >
-            {buttonLabel}
-          </Button>
-        </Tooltip>
+          {buttonProps.children}
+        </Button>
+      </TooltipTrigger>
 
-        {addonButton}
-      </ButtonWrapper>
-      {children}
-    </HStack>
-  )
-}
+      <TooltipContent>
+        <span>{disabledText}</span>
+      </TooltipContent>
+    </Tooltip>
 
-export default JoinStep
+    {children}
+  </JoinStepUI>
+)
+
+const JoinStepUI = ({
+  isDone,
+  title,
+  isRequired,
+  titleRightElement,
+  children,
+}: PropsWithChildren<JoinStepUIProps>) => (
+  <div className="flex w-full items-center justify-between gap-2">
+    <div className="flex items-center gap-2">
+      <JoinStepIndicator status={isDone ? "DONE" : "INACTIVE"} />
+      <span className="text-ellipsis font-bold">
+        {title}
+        {isRequired && <span className="text-destructive">{` *`}</span>}
+      </span>
+      {titleRightElement}
+    </div>
+
+    {children}
+  </div>
+)
+
+export { JoinStep, JoinStepUI }

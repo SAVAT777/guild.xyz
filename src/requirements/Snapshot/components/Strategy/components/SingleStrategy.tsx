@@ -14,9 +14,9 @@ import {
   Text,
   Textarea,
 } from "@chakra-ui/react"
+import { ArrowSquareOut } from "@phosphor-icons/react"
 import ControlledSelect from "components/common/ControlledSelect"
 import FormErrorMessage from "components/common/FormErrorMessage"
-import { ArrowSquareOut } from "phosphor-react"
 import { useEffect, useMemo, useState } from "react"
 import { Controller, useFormContext, useWatch } from "react-hook-form"
 import useSWRImmutable from "swr/immutable"
@@ -57,7 +57,7 @@ const SingleStrategy = ({ baseFieldPath, index }: Props): JSX.Element => {
 
   const { data: strategies, isValidating: isLoading } = useSWRImmutable<
     Record<string, SnapshotStrategy>
-  >("/assets/snapshot/strategy")
+  >("/v2/third-party/snapshot/strategies")
 
   const mappedStrategies = useMemo(
     () =>
@@ -91,7 +91,7 @@ const SingleStrategy = ({ baseFieldPath, index }: Props): JSX.Element => {
     else {
       setParameterValue(JSON.stringify(example) ?? "")
     }
-  }, [selectedStrategy])
+  }, [selectedStrategy, defaultValues?.data?.strategies, index, example])
 
   useEffect(() => {
     try {
@@ -109,7 +109,7 @@ const SingleStrategy = ({ baseFieldPath, index }: Props): JSX.Element => {
         })
       }
     }
-  }, [parameterValue])
+  }, [parameterValue, setValue, baseFieldPath, index, clearErrors, setError])
 
   return (
     <Stack spacing={4} alignItems="start" w="full">
@@ -152,81 +152,83 @@ const SingleStrategy = ({ baseFieldPath, index }: Props): JSX.Element => {
         </FormErrorMessage>
       </FormControl>
       {selectedStrategyData?.properties ? (
-        Object.entries(selectedStrategyData?.properties ?? {}).map(([key, prop]) => (
-          <FormControl
-            key={key}
-            isRequired={selectedStrategyData.required.includes(key)}
-            isInvalid={
-              !!parseFromObject(errors, baseFieldPath)?.data?.strategies?.[index]
-                ?.params?.[key]
-            }
-          >
-            <FormLabel>{prop.title}</FormLabel>
-            {(() => {
-              switch (prop.type) {
-                case "number":
-                  return (
-                    <Controller
-                      name={`${baseFieldPath}.data.strategies.${index}.params.${key}`}
-                      control={control}
-                      rules={{
-                        required: selectedStrategyData.required.includes(key)
-                          ? "This field is required."
-                          : false,
-                      }}
-                      render={({ field: { onChange, onBlur, value, ref } }) => (
-                        <NumberInput
-                          ref={ref}
-                          value={value ?? undefined}
-                          onChange={onChange}
-                          onBlur={onBlur}
-                        >
-                          <NumberInputField placeholder={prop.examples?.[0]} />
-                          <NumberInputStepper>
-                            <NumberIncrementStepper />
-                            <NumberDecrementStepper />
-                          </NumberInputStepper>
-                        </NumberInput>
-                      )}
-                    />
-                  )
-                case "string":
-                  return (
-                    <Input
-                      {...register(
-                        `${baseFieldPath}.data.strategies.${index}.params.${key}`,
-                        {
+        Object.entries(selectedStrategyData?.properties ?? {}).map(
+          ([key, prop]: [string, any]) => (
+            <FormControl
+              key={key}
+              isRequired={selectedStrategyData.required.includes(key)}
+              isInvalid={
+                !!parseFromObject(errors, baseFieldPath)?.data?.strategies?.[index]
+                  ?.params?.[key]
+              }
+            >
+              <FormLabel>{prop.title}</FormLabel>
+              {(() => {
+                switch (prop.type) {
+                  case "number":
+                    return (
+                      <Controller
+                        name={`${baseFieldPath}.data.strategies.${index}.params.${key}`}
+                        control={control}
+                        rules={{
                           required: selectedStrategyData.required.includes(key)
                             ? "This field is required."
                             : false,
-                          pattern: prop.pattern
-                            ? {
-                                value: prop.pattern,
-                                message: "Invalid value",
-                              }
-                            : undefined,
-                          minLength: prop.minLength,
-                          maxLength: prop.maxLength,
-                        }
-                      )}
-                      placeholder={prop.examples?.[0]}
-                    />
-                  )
-                // case "object":
-                //   return null
-                // Unsupported field
-                // e.g.: https://github.com/snapshot-labs/snapshot-strategies/blob/master/src/strategies/ctsi-staking/schema.json
-              }
-            })()}
+                        }}
+                        render={({ field: { onChange, onBlur, value, ref } }) => (
+                          <NumberInput
+                            ref={ref}
+                            value={value ?? undefined}
+                            onChange={onChange}
+                            onBlur={onBlur}
+                          >
+                            <NumberInputField placeholder={prop.examples?.[0]} />
+                            <NumberInputStepper>
+                              <NumberIncrementStepper />
+                              <NumberDecrementStepper />
+                            </NumberInputStepper>
+                          </NumberInput>
+                        )}
+                      />
+                    )
+                  case "string":
+                    return (
+                      <Input
+                        {...register(
+                          `${baseFieldPath}.data.strategies.${index}.params.${key}`,
+                          {
+                            required: selectedStrategyData.required.includes(key)
+                              ? "This field is required."
+                              : false,
+                            pattern: prop.pattern
+                              ? {
+                                  value: prop.pattern,
+                                  message: "Invalid value",
+                                }
+                              : undefined,
+                            minLength: prop.minLength,
+                            maxLength: prop.maxLength,
+                          }
+                        )}
+                        placeholder={prop.examples?.[0]}
+                      />
+                    )
+                  // case "object":
+                  //   return null
+                  // Unsupported field
+                  // e.g.: https://github.com/snapshot-labs/snapshot-strategies/blob/master/src/strategies/ctsi-staking/schema.json
+                }
+              })()}
 
-            <FormErrorMessage>
-              {
-                parseFromObject(errors, baseFieldPath)?.data?.strategies?.[index]
-                  ?.params?.[key]?.message
-              }
-            </FormErrorMessage>
-          </FormControl>
-        ))
+              <FormErrorMessage>
+                {
+                  parseFromObject(errors, baseFieldPath)?.data?.strategies?.[index]
+                    ?.params?.[key]?.message
+                }
+              </FormErrorMessage>
+            </FormControl>
+          )
+        )
       ) : strategyFieldValue ? (
         <FormControl
           isInvalid={

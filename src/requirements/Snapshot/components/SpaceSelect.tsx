@@ -4,10 +4,11 @@ import FormErrorMessage from "components/common/FormErrorMessage"
 import useDebouncedState from "hooks/useDebouncedState"
 import { useMemo, useState } from "react"
 import { useFormContext } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { RequirementFormProps } from "requirements/types"
 import useSWRImmutable from "swr/immutable"
 import { SelectOption } from "types"
 import parseFromObject from "utils/parseFromObject"
+import { Space } from "../types"
 
 type Props = RequirementFormProps & {
   isDisabled?: boolean
@@ -16,11 +17,6 @@ type Props = RequirementFormProps & {
 }
 
 const SPACE_ID_REGEX = /.+\.[a-z]*/
-
-export type Space = {
-  id: string
-  name: string
-}
 
 const customFilterOption = (candidate, input) =>
   candidate.label.toLowerCase().includes(input?.toLowerCase()) ||
@@ -40,12 +36,12 @@ const SpaceSelect = ({
   const [searchSpaceId, setSearchSpaceId] = useState("")
   const debouncedSearchSpaceId = useDebouncedState(searchSpaceId)
   const { data: spaces, isValidating: isSpacesLoading } = useSWRImmutable<Space[]>(
-    "/assets/snapshot/space"
+    "/v2/third-party/snapshot/spaces"
   )
   const { data: singleSpace, isValidating: isSingleSpaceLoading } =
     useSWRImmutable<Space>(
       debouncedSearchSpaceId
-        ? `/assets/snapshot/space/${debouncedSearchSpaceId}`
+        ? `/v2/third-party/snapshot/spaces/${debouncedSearchSpaceId}`
         : null
     )
 

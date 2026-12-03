@@ -1,94 +1,108 @@
-import { usePrevious } from "@chakra-ui/react"
+import { ArrowSquareOut } from "@phosphor-icons/react"
+import useGuild from "components/[guild]/hooks/useGuild"
 import Button from "components/common/Button"
+import CardMotionWrapper from "components/common/CardMotionWrapper"
 import OptionCard from "components/common/OptionCard"
-import useGuildByPlatformId from "hooks/useGuildByPlatformId"
-import usePopupWindow from "hooks/usePopupWindow"
-import useServerData from "hooks/useServerData"
+import { Gateables } from "hooks/useGateables"
+import useServerPermissions from "hooks/useServerPermissions"
 import Link from "next/link"
-import { ArrowSquareIn } from "phosphor-react"
-import { useEffect } from "react"
+import { PlatformType } from "types"
 
 type Props = {
-  serverData: {
-    id: string
-    name: string
-    img: string
-    owner: boolean
-  }
-  onSelect?: (id: string) => void
+  serverData: Gateables[PlatformType.DISCORD][number]
+  onSelect?: () => void
   onCancel?: () => void
+  onSubmit?: () => void
+  isLoading?: boolean
+  isSelected?: boolean
 }
 
-const DCServerCard = ({ serverData, onSelect, onCancel }: Props): JSX.Element => {
-  const { onOpen: openAddBotPopup, windowInstance: activeAddBotPopup } =
-    usePopupWindow(
-      `https://discord.com/api/oauth2/authorize?client_id=${process.env.NEXT_PUBLIC_DISCORD_CLIENT_ID}&guild_id=${serverData.id}&permissions=268782673&scope=bot%20applications.commands`
-    )
+const DCServerCard = ({
+  serverData,
+  onSelect: onSelectProp,
+  onCancel,
+  onSubmit,
+  isSelected = false,
+}: Props): JSX.Element => {
+  const { id } = useGuild() ?? {}
+
+  const isUsedInCurrentGuild = serverData.isGuilded && serverData.guildId === id
 
   const {
-    data: { isAdmin, channels },
-  } = useServerData(serverData.id, {
-    swrOptions: {
-      refreshInterval: !!activeAddBotPopup ? 2000 : 0,
-      refreshWhenHidden: true,
-    },
-  })
+    mutate,
+    isValidating,
+    permissions: existingPermissions,
+    error,
+  } = useServerPermissions(serverData?.id, { shouldFetch: !isUsedInCurrentGuild })
 
-  const prevActiveAddBotPopup = usePrevious(activeAddBotPopup)
+  const onSelect = async () => {
+    try {
+      if (isUsedInCurrentGuild) {
+        onSubmit()
+      }
 
-  useEffect(() => {
-    if (!!prevActiveAddBotPopup && !activeAddBotPopup && isAdmin) {
-      onSelect(serverData.id)
+      if (error) {
+        return
+      }
+      let permissions = existingPermissions
+      if (!permissions) {
+        permissions = await mutate()
+      }
+
+      if (!permissions) return
+      if (permissions.hasAllPermissions && permissions.isRoleOrderOk) {
+        onSubmit()
+      }
+    } finally {
+      onSelectProp()
     }
-  }, [prevActiveAddBotPopup, activeAddBotPopup, isAdmin])
+  }
 
-  useEffect(() => {
-    if (channels?.length > 0 && activeAddBotPopup) {
-      activeAddBotPopup.close()
-    }
-  }, [channels, activeAddBotPopup])
-
-  const { id, urlName } = useGuildByPlatformId("DISCORD", serverData.id)
+  const selectButton = (
+    <Button
+      h={10}
+      colorScheme="green"
+      onClick={() => {
+        onSelect()
+      }}
+      data-test="select-dc-server-button"
+    >
+      Select
+    </Button>
+  )
 
   return (
-    <OptionCard
-      title={serverData.name}
-      description={serverData.owner ? "Owner" : "Admin"}
-      image={serverData.img || "/default_discord_icon.png"}
-    >
-      {onCancel ? (
-        <Button h={10} onClick={onCancel}>
-          Cancel
-        </Button>
-      ) : isAdmin === undefined ? (
-        <Button h={10} isLoading />
-      ) : !isAdmin ? (
-        <Button
-          h={10}
-          colorScheme="DISCORD"
-          onClick={openAddBotPopup}
-          isLoading={!!activeAddBotPopup}
-          rightIcon={<ArrowSquareIn />}
-        >
-          Add bot
-        </Button>
-      ) : !id ? (
-        <Button
-          h={10}
-          colorScheme="green"
-          onClick={() => onSelect(serverData.id)}
-          data-test="select-dc-server-button"
-        >
-          Select
-        </Button>
-      ) : id ? (
-        <Link href={`/${urlName}`} passHref>
-          <Button as="a" h={10} colorScheme="gray">
-            Already guilded
+    <CardMotionWrapper>
+      <OptionCard
+        h="max-content"
+        title={serverData.name}
+        description={serverData.owner ? "Owner" : "Admin"}
+        image={serverData.img || "/default_discord_icon.png"}
+      >
+        {isUsedInCurrentGuild ? (
+          selectButton
+        ) : isSelected ? (
+          <Button h={10} onClick={onCancel}>
+            Cancel
           </Button>
-        </Link>
-      ) : null}
-    </OptionCard>
+        ) : isValidating ? (
+          <Button isLoading />
+        ) : serverData.isGuilded ? (
+          <Button
+            as={Link}
+            href={`/${serverData.guildId}`}
+            h={10}
+            colorScheme="gray"
+            target="_blank"
+            rightIcon={<ArrowSquareOut />}
+          >
+            Linked guild
+          </Button>
+        ) : (
+          selectButton
+        )}
+      </OptionCard>
+    </CardMotionWrapper>
   )
 }
 

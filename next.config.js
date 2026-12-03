@@ -1,4 +1,13 @@
-module.exports = {
+// @ts-check
+
+const { BugsnagSourceMapUploaderPlugin } = require("webpack-bugsnag-plugins")
+
+/** @type {import("next").NextConfig} */
+const nextConfig = {
+  typescript: {
+    tsconfigPath: process.env.TS_CONFIG_PATH,
+  },
+  transpilePackages: ['@fuels/connectors', '@fuels/react'],
   webpack(config, options) {
     config.module.rules.push({
       test: /\.svg$/,
@@ -13,28 +22,18 @@ module.exports = {
       ],
     })
 
-    /**
-     * Filtering packages which can't be used in the edge runtime, to avoid build
-     * warnings and errors
-     */
-    if (options.isServer && options.nextRuntime === "edge") {
-      config.resolve.alias = {
-        ...config.resolve.alias,
-        "@chakra-ui/anatomy": false,
-        "@chakra-ui/react": false,
-        "@chakra-ui/theme-tools": false,
-        "@web3-react/coinbase-wallet": false,
-        "@web3-react/core": false,
-        "@web3-react/metamask": false,
-        "@web3-react/walletconnect": false,
-        "@ethersproject/keccak256": false,
-        "chakra-react-select": false,
-        "chakra-ui-steps": false,
-        crypto: "crypto-browserify",
-        stream: false,
-        "crypto-addr-codec": false,
-        "@ensdomains/address-encoder": false,
-      }
+    // To get rid of "Can't resolve ..." errors which come from some wallet connector SDKs
+    config.externals.push("pino-pretty", "lokijs", "encoding")
+
+    if (!config.plugins) config.plugins = []
+    if (process.env.VERCEL_ENV === "production") {
+      config.plugins.push(
+        new BugsnagSourceMapUploaderPlugin({
+          apiKey: process.env.NEXT_PUBLIC_BUGSNAG_KEY ?? "",
+          overwrite: true,
+          publicPath: `https://${process.env.VERCEL_URL ?? "guild.xyz"}/_next/`,
+        })
+      )
     }
 
     return config
@@ -42,47 +41,70 @@ module.exports = {
   productionBrowserSourceMaps: true,
   images: {
     dangerouslyAllowSVG: true,
-    domains: [
-      "storageapi.fleek.co",
-      "ipfs.fleek.co",
-      "cdn.discordapp.com",
-      "guild-xyz.mypinata.cloud",
-      "assets.poap.xyz",
-      "pbs.twimg.com",
-      "abs.twimg.com",
-      "localhost",
-      "guild.xyz",
-      "s3.us-west-2.amazonaws.com",
-      "www.notion.so",
+    remotePatterns: [
+      {
+        hostname: "storageapi.fleek.co",
+      },
+      {
+        hostname: "ipfs.fleek.co",
+      },
+      {
+        hostname: "cdn.discordapp.com",
+      },
+      {
+        hostname: "guild-xyz.mypinata.cloud",
+      },
+      {
+        hostname: "ipfs.guild.xyz",
+      },
+      {
+        hostname: "assets.poap.xyz",
+      },
+      {
+        hostname: "pbs.twimg.com",
+      },
+      {
+        hostname: "abs.twimg.com",
+      },
+      {
+        hostname: "guild.xyz",
+      },
+      {
+        hostname: "discord.com",
+      },
+      {
+        hostname: "img.evbuc.com",
+      },
+      {
+        hostname: "images.lumacdn.com",
+      },
+      {
+        hostname: "og.link3.to",
+      },
     ],
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
   },
   experimental: {
     scrollRestoration: true,
+    bundlePagesExternals: process.env.NODE_ENV !== "development",
+    optimizePackageImports: [
+      "@phosphor-icons/react",
+      "@phosphor-icons/react/dist/ssr",
+      "@fuels/react",
+      "fuels",
+    ],
+    turbo: {
+      rules: {
+        "*.svg": {
+          loaders: ["@svgr/webpack"],
+          as: "*.js"
+        }
+      }
+    }
   },
   async rewrites() {
     return {
       beforeFiles: [
-        {
-          source: "/",
-          has: [
-            {
-              type: "host",
-              value: "balancy.guild.xyz",
-            },
-          ],
-          destination: "/balancy/",
-        },
-        {
-          source: "/",
-          has: [
-            {
-              type: "host",
-              value: "lego.guild.xyz",
-            },
-          ],
-          destination: "/lego/",
-        },
         {
           source: "/arc",
           has: [
@@ -122,7 +144,7 @@ module.exports = {
               value: "lego.guild.xyz",
             },
           ],
-          destination: "/lego/GuildCastleAssembly.pdf",
+          destination: "https://guild.xyz/lego/GuildCastleAssembly.pdf",
         },
         {
           source: "/dude",
@@ -169,10 +191,19 @@ module.exports = {
           destination: "/api/sitemap.xml",
         },
         {
-          source: "/api/posthog/:path*",
-          destination: "https://app.posthog.com/:path*",
+          source: "/api/bugsnag/notify",
+          destination: "https://notify.bugsnag.com",
         },
+        {
+          source: "/api/bugsnag/sessions",
+          destination: "https://sessions.bugsnag.com",
+        },
+        {
+          source: "/api/neynar/:path*",
+          destination: "https://api.neynar.com/v2/farcaster/:path*"
+        }
       ],
+      fallback: [],
     }
   },
   async redirects() {
@@ -181,12 +212,11 @@ module.exports = {
         source: "/",
         destination: "/explorer",
         permanent: false,
-        has: [
-          {
-            type: "host",
-            value: "guild.xyz",
-          },
-        ],
+      },
+      {
+        source: "/create-guild",
+        destination: "https://era.guild.xyz/create",
+        permanent: false,
       },
       {
         source: "/community",
@@ -195,13 +225,18 @@ module.exports = {
         permanent: false,
       },
       {
-        source: "/developer-meetup-202216:31",
-        destination: "/developer-meetup-2022",
+        source: "/guild/:path*",
+        destination: "/:path*",
         permanent: true,
       },
       {
-        source: "/guild/:path*",
-        destination: "/:path*",
+        source: "/ethdenver/:path*",
+        destination: "/guildday/:path*",
+        permanent: true,
+      },
+      {
+        source: "/buildonbase/:path*",
+        destination: "/base/:path*",
         permanent: true,
       },
       {
@@ -242,3 +277,5 @@ module.exports = {
     ]
   },
 }
+
+module.exports = nextConfig

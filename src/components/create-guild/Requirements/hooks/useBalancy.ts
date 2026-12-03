@@ -1,11 +1,11 @@
-import { parseUnits } from "@ethersproject/units"
-import { Chain, Chains } from "connectors"
+import { env } from "env"
 import useDebouncedState from "hooks/useDebouncedState"
 import { useEffect, useMemo, useState } from "react"
 import { useWatch } from "react-hook-form"
 import useSWR from "swr"
-import { Requirement } from "types"
 import fetcher from "utils/fetcher"
+import { parseUnits } from "viem"
+import { Chain, Chains } from "wagmiConfig/chains"
 
 type BalancyResponse = {
   addresses: string[]
@@ -43,16 +43,13 @@ const NUMBER_REGEX = /^([0-9]+\.)?[0-9]+$/
 const fetchHolders = async ([_, logic, requirements]): Promise<BalancyResponse> => {
   const holdersArrays = await Promise.all(
     Object.keys(requirements).map((chain) =>
-      fetcher(
-        `${process.env.NEXT_PUBLIC_BALANCY_API}/xyzHolders?chain=${Chains[chain]}`,
-        {
-          body: {
-            logic,
-            requirements: requirements[chain],
-            limit: 0,
-          },
-        }
-      ).then(({ addresses }) => addresses as string[])
+      fetcher(`${env.NEXT_PUBLIC_BALANCY_API}/xyzHolders?chain=${Chains[chain]}`, {
+        body: {
+          logic,
+          requirements: requirements[chain],
+          limit: 0,
+        },
+      }).then(({ addresses }) => addresses as string[])
     )
   )
 
@@ -86,6 +83,7 @@ const useBalancy = (
   holders: number
   usedLogic: "OR" | "AND"
   isLoading: boolean
+  error: string
   inaccuracy: number
 } => {
   const requirements = useWatch({ name: "requirements" })
@@ -98,10 +96,12 @@ const useBalancy = (
   // Fixed logic for single requirement to avoid unnecessary refetch when changing logic
   const balancyLogic = baseFieldPath !== undefined ? "OR" : logic
 
-  const renderedRequirements = useMemo<Requirement[]>(
+  const renderedRequirements = useMemo<any[]>(
     () =>
       (baseFieldPath !== undefined
-        ? [debouncedRequirement]
+        ? debouncedRequirement
+          ? [debouncedRequirement]
+          : []
         : debouncedRequirements) ?? [],
     [debouncedRequirements, baseFieldPath, debouncedRequirement]
   )
@@ -172,7 +172,7 @@ const useBalancy = (
   const shouldFetch = !!balancyLogic && Object.keys(mappedRequirements)?.length > 0
 
   const [holders, setHolders] = useState<BalancyResponse>(undefined)
-  const { data, isValidating } = useSWR(
+  const { data, isValidating, error } = useSWR(
     shouldFetch ? ["balancy_holders", balancyLogic, mappedRequirements] : null,
     fetchHolders,
     {
@@ -230,6 +230,7 @@ const useBalancy = (
       count: holdersList.length,
       addresses: holdersList,
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, renderedRequirements])
 
   const mappedRequirementsLength = Object.values(mappedRequirements).reduce(
@@ -241,37 +242,37 @@ const useBalancy = (
     holders?.addresses ??
     (!!baseFieldPath
       ? requirement?.data?.validAddresses
-      : (logic === "OR"
-          ? [
-              ...new Set(
-                allowlists
-                  ?.flat()
-                  ?.filter(Boolean)
-                  ?.map((addr) => addr.toLowerCase())
-              ),
-            ]
-          : [
-              ...allowlists?.reduce(
-                (prev, curr) =>
-                  new Set(
-                    curr?.filter((addr) => !!addr && prev.has(addr.toLowerCase())) ??
-                      []
-                  ),
+      : logic === "OR"
+        ? [
+            ...new Set(
+              allowlists
+                ?.flat()
+                ?.filter(Boolean)
+                ?.map((addr) => addr.toLowerCase())
+            ),
+          ]
+        : [
+            ...allowlists?.reduce(
+              (prev, curr) =>
                 new Set(
-                  allowlists?.[0]?.filter(Boolean)?.map((addr) => addr.toLowerCase())
-                )
-              ),
-            ]) || undefined)
+                  curr?.filter((addr) => !!addr && prev.has(addr.toLowerCase())) ??
+                    []
+                ),
+              new Set(
+                allowlists?.[0]?.filter(Boolean)?.map((addr) => addr.toLowerCase())
+              )
+            ),
+          ])
 
   return {
     addresses,
     holders: addresses?.length || (!!data ? 0 : undefined),
     usedLogic: holders?.usedLogic, // So we always display "at least", and "at most" according to the logic, we used to fetch holders
     isLoading: isValidating,
+    error,
     inaccuracy:
       renderedRequirements.length - (mappedRequirementsLength + allowlists.length), // Always non-negative
   }
 }
 
-export { BALANCY_SUPPORTED_CHAINS }
 export default useBalancy

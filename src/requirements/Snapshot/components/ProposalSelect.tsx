@@ -4,10 +4,10 @@ import CustomMenuList from "components/common/StyledSelect/components/CustomMenu
 import useDebouncedState from "hooks/useDebouncedState"
 import { useMemo, useState } from "react"
 import { useFormContext, useWatch } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { RequirementFormProps } from "requirements/types"
 import { SelectOption } from "types"
 import parseFromObject from "utils/parseFromObject"
-import useProposals from "../hooks/useProposals"
+import { useProposals } from "../hooks/useProposals"
 
 type Props = RequirementFormProps & {
   onChange?: (newValue: SelectOption) => void
@@ -64,8 +64,8 @@ const ProposalSelect = ({ baseFieldPath, onChange }: Props): JSX.Element => {
                 !spaceId && debouncedSearch?.length < 3
                   ? "Start typing..."
                   : isProposalsLoading
-                  ? "Loading"
-                  : "No results"
+                    ? "Loading"
+                    : "No results"
               }
             />
           ),

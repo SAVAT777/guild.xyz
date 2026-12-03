@@ -1,24 +1,15 @@
+import { useUserPublic } from "@/hooks/useUserPublic"
+import { DiscordGateable, GitHubGateable, GoogleGateable } from "@guildxyz/types"
 import useUser from "components/[guild]/hooks/useUser"
+import { useFetcherWithSign } from "hooks/useFetcherWithSign"
 import useSWR, { SWRConfiguration } from "swr"
-import { GoogleFile, PlatformType } from "types"
-import { useFetcherWithSign } from "utils/fetcher"
-import useKeyPair from "./useKeyPair"
+import { PlatformType } from "types"
+import { useGetKeyForSWRWithOptionalAuth } from "./useGetKeyForSWRWithOptionalAuth"
 
-type Gateables = {
-  [PlatformType.DISCORD]: Array<{
-    img: string
-    name: string
-    owner: boolean
-    id: string
-  }>
-  [PlatformType.GITHUB]: Array<{
-    avatarUrl: string
-    description?: string
-    platformGuildId: string
-    repositoryName: string
-    url: string
-  }>
-  [PlatformType.GOOGLE]: Array<GoogleFile>
+export type Gateables = {
+  [PlatformType.DISCORD]: Array<DiscordGateable>
+  [PlatformType.GITHUB]: Array<GitHubGateable>
+  [PlatformType.GOOGLE]: Array<GoogleGateable>
 } & Record<PlatformType, unknown>
 
 const platformsWithoutGateables: PlatformType[] = [PlatformType.TELEGRAM]
@@ -27,14 +18,15 @@ const useGateables = <K extends keyof Gateables>(
   platformId: K,
   swrConfig?: SWRConfiguration
 ) => {
-  const { keyPair } = useKeyPair()
+  const { keyPair } = useUserPublic()
 
-  const { platformUsers } = useUser()
+  const { platformUsers, id: userId } = useUser()
   const isConnected = !!platformUsers?.some(
     (platformUser) => platformUser.platformName === PlatformType[platformId]
   )
 
   const fetcherWithSign = useFetcherWithSign()
+  const getKeyForSWRWithOptionalAuth = useGetKeyForSWRWithOptionalAuth()
 
   const shouldFetch =
     isConnected &&
@@ -42,12 +34,11 @@ const useGateables = <K extends keyof Gateables>(
     platformId &&
     !platformsWithoutGateables.includes(platformId)
 
-  const { data, isLoading, mutate, error } = useSWR<Gateables[K]>(
+  const { data, isLoading, mutate, error, isValidating } = useSWR<Gateables[K]>(
     shouldFetch
-      ? [
-          "/guild/listGateables",
-          { method: "POST", body: { platformName: PlatformType[platformId] } },
-        ]
+      ? getKeyForSWRWithOptionalAuth(
+          `/v2/users/${userId}/platforms/${PlatformType[platformId]}/gateables`
+        )
       : null,
     (props) =>
       fetcherWithSign(props).then((body) => {
@@ -59,6 +50,7 @@ const useGateables = <K extends keyof Gateables>(
     {
       revalidateOnFocus: false,
       shouldRetryOnError: false,
+      revalidateIfStale: false,
       ...swrConfig,
     }
   )
@@ -68,6 +60,7 @@ const useGateables = <K extends keyof Gateables>(
     isLoading,
     mutate,
     error,
+    isValidating,
   }
 }
 

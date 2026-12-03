@@ -1,23 +1,15 @@
-import { hexStripZeros } from "@ethersproject/bytes"
-import { keccak256 } from "@ethersproject/keccak256"
-import { JsonRpcProvider, Web3Provider } from "@ethersproject/providers"
-import { toUtf8Bytes } from "@ethersproject/strings"
-import { useWeb3React } from "@web3-react/core"
-import { Chains, RPC } from "connectors"
-import { randomBytes } from "crypto"
-import useKeyPair from "hooks/useKeyPair"
+import { useWeb3ConnectionManager } from "@/components/Web3ConnectionManager/hooks/useWeb3ConnectionManager"
+import { useUserPublic } from "@/hooks/useUserPublic"
+import { useWallet } from "@fuels/react"
 import useLocalStorage from "hooks/useLocalStorage"
 import useTimeInaccuracy from "hooks/useTimeInaccuracy"
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import useSWR from "swr"
-import { ValidationMethod } from "types"
-import { bufferToHex, strToBuffer } from "utils/bufferUtils"
+import { useChainId, usePublicClient, useWalletClient } from "wagmi"
+import { DEFAULT_MESSAGE, DEFAULT_SIGN_LOADING_TEXT } from "./constants"
+import { SignProps, UseSubmitOptions, Validation } from "./types"
+import { fuelSign, getMessage, sign } from "./utils"
 import gnosisSafeSignCallback from "./utils/gnosisSafeSignCallback"
-
-export type UseSubmitOptions<ResponseType = void> = {
-  onSuccess?: (response: ResponseType) => void
-  onError?: (error: any) => void
-}
 
 type FetcherFunction<ResponseType> = ({
   signedPayload,
@@ -29,27 +21,44 @@ type FetcherFunction<ResponseType> = ({
 
 const useSubmit = <DataType, ResponseType>(
   fetch: (data?: DataType) => Promise<ResponseType>,
-  { onSuccess, onError }: UseSubmitOptions<ResponseType> = {}
+  {
+    onSuccess,
+    onError,
+    allowThrow,
+    onOptimistic,
+  }: UseSubmitOptions<ResponseType> = {}
 ) => {
   const [isLoading, setIsLoading] = useState<boolean>(false)
   const [error, setError] = useState<any>(undefined)
   const [response, setResponse] = useState<ResponseType>(undefined)
 
-  return {
-    onSubmit: (data?: DataType) => {
+  const onSubmit = useCallback(
+    (data?: DataType): Promise<ResponseType> => {
       setIsLoading(true)
       setError(undefined)
-      fetch(data)
+      const response = fetch(data)
+      onOptimistic?.(response, data)
+      return response
         .then((d) => {
           onSuccess?.(d)
           setResponse(d)
+          return d
         })
         .catch((e) => {
           onError?.(e)
           setError(e)
+          if (allowThrow) {
+            throw e
+          }
+          return null
         })
         .finally(() => setIsLoading(false))
     },
+    [allowThrow, fetch, onError, onSuccess, onOptimistic]
+  )
+
+  return {
+    onSubmit,
     response,
     isLoading,
     error,
@@ -61,15 +70,6 @@ const useSubmit = <DataType, ResponseType>(
   }
 }
 
-export type SignedValdation = { signedPayload: string; validation: Validation }
-
-export type Validation = {
-  params: MessageParams
-  sig: string
-}
-
-const DEFAULT_MESSAGE = "Please sign this message"
-
 const signCallbacks = [
   {
     domain: "safe.global",
@@ -77,31 +77,6 @@ const signCallbacks = [
     loadingText: "Safe transaction in progress",
   },
 ]
-
-type MessageParams = {
-  msg: string
-  addr: string
-  method: ValidationMethod
-  chainId?: string
-  hash?: string
-  nonce: string
-  ts: string
-}
-
-const getMessage = ({
-  msg,
-  addr,
-  method,
-  chainId,
-  hash,
-  nonce,
-  ts,
-}: MessageParams) =>
-  `${msg}\n\nAddress: ${addr}\nMethod: ${method}${
-    chainId ? `\nChainId: ${chainId}` : ""
-  }${hash ? `\nHash: ${hash}` : ""}\nNonce: ${nonce}\nTimestamp: ${ts}`
-
-const DEFAULT_SIGN_LOADING_TEXT = "Check your wallet"
 
 const useSubmitWithSignWithParamKeyPair = <DataType, ResponseType>(
   fetch: FetcherFunction<ResponseType>,
@@ -120,7 +95,6 @@ const useSubmitWithSignWithParamKeyPair = <DataType, ResponseType>(
     keyPair: undefined,
   }
 ) => {
-  const { account, provider, chainId } = useWeb3React()
   const { data: peerMeta } = useSWR<any>(
     typeof window !== "undefined" ? "walletConnectPeerMeta" : null,
     () => JSON.parse(window.localStorage.getItem("walletconnect")).peerMeta,
@@ -136,21 +110,45 @@ const useSubmitWithSignWithParamKeyPair = <DataType, ResponseType>(
   const [isSigning, setIsSigning] = useState<boolean>(false)
   const [signLoadingText, setSignLoadingText] = useState<string>(defaultLoadingText)
 
+  const { address, type } = useWeb3ConnectionManager()
+
+  const publicClient = usePublicClient()
+  const { data: walletClient } = useWalletClient()
+  const chainId = useChainId()
+
+  const { wallet: fuelWallet } = useWallet()
+
   const useSubmitResponse = useSubmit<DataType, ResponseType>(
-    async (data: DataType | Record<string, unknown> = {}) => {
+    async ({
+      signProps: _signProps,
+      ...data
+    }: (DataType | Record<string, unknown>) & { signProps?: SignProps } = {}) => {
       const payload = JSON.stringify(data ?? {})
       setSignLoadingText(defaultLoadingText)
       setIsSigning(true)
-      const [signedPayload, validation] = await sign({
-        provider,
-        address: account,
-        payload,
-        chainId: chainId.toString(),
-        forcePrompt,
-        keyPair,
-        msg: message,
-        ts: Date.now() + timeInaccuracy,
-      })
+
+      const [signedPayload, validation] = await (type === "EVM"
+        ? sign({
+            publicClient,
+            walletClient,
+            address,
+            payload,
+            chainId: chainId.toString(),
+            forcePrompt,
+            keyPair,
+            msg: message,
+            ts: Date.now() + timeInaccuracy,
+          })
+        : fuelSign({
+            wallet: fuelWallet,
+            address,
+            payload,
+            forcePrompt,
+            keyPair,
+            msg: message,
+            ts: Date.now() + timeInaccuracy,
+          })
+      )
         .then(async ([signed, val]) => {
           const callbackData = signCallbacks.find(({ domain }) =>
             peerMeta?.url?.includes?.(domain)
@@ -159,7 +157,7 @@ const useSubmitWithSignWithParamKeyPair = <DataType, ResponseType>(
             setSignLoadingText(callbackData.loadingText || defaultLoadingText)
             const msg = getMessage(val.params)
             await callbackData
-              .signCallback(msg, account, chainId)
+              .signCallback(msg, address, chainId)
               .finally(() => setSignLoadingText(defaultLoadingText))
           }
           return [signed, val] as [string, Validation]
@@ -168,8 +166,8 @@ const useSubmitWithSignWithParamKeyPair = <DataType, ResponseType>(
 
       return fetch({ signedPayload, validation }).catch((e) => {
         if (
-          e?.message === "Invalid or expired timestamp!" ||
-          e?.message ===
+          e?.errors?.[0]?.msg === "Invalid or expired timestamp!" ||
+          e?.errors?.[0]?.msg ===
             "Invalid timestamp! The creation of timestamp too far in future!"
         ) {
           setShouldFetchTimestamp(true)
@@ -203,82 +201,14 @@ const useSubmitWithSign = <ResponseType>(
     forcePrompt: false,
   }
 ) => {
-  const { keyPair } = useKeyPair()
+  const { keyPair } = useUserPublic()
   return useSubmitWithSignWithParamKeyPair(fetch, {
     message,
     forcePrompt,
     ...options,
-    keyPair,
+    keyPair: keyPair?.keyPair,
   })
 }
 
-export type SignProps = {
-  provider: Web3Provider
-  address: string
-  payload: string
-  chainId: string
-  forcePrompt: boolean
-  keyPair?: CryptoKeyPair
-  msg?: string
-  ts: number
-}
-
-const sign = async ({
-  provider,
-  address,
-  payload,
-  chainId: paramChainId,
-  keyPair,
-  forcePrompt,
-  msg = DEFAULT_MESSAGE,
-  ts,
-}: SignProps): Promise<[string, Validation]> => {
-  const params: MessageParams = {
-    addr: address.toLowerCase(),
-    nonce: randomBytes(32).toString("base64"),
-    ts: ts.toString(),
-    hash: payload !== "{}" ? keccak256(toUtf8Bytes(payload)) : undefined,
-    method: null,
-    msg,
-    chainId: undefined,
-  }
-  let sig = null
-
-  if (!!keyPair && !forcePrompt) {
-    params.method = ValidationMethod.KEYPAIR
-    sig = await window.crypto.subtle
-      .sign(
-        { name: "ECDSA", hash: "SHA-512" },
-        keyPair.privateKey,
-        strToBuffer(getMessage(params))
-      )
-      .then((signatureBuffer) => bufferToHex(signatureBuffer))
-  } else {
-    const rpcUrl = RPC[Chains[paramChainId]]?.rpcUrls?.[0]
-    const prov =
-      typeof rpcUrl === "string" && rpcUrl.length > 0
-        ? new JsonRpcProvider(rpcUrl)
-        : provider
-
-    const bytecode = await prov.getCode(address).catch(() => null)
-
-    const isSmartContract = bytecode && hexStripZeros(bytecode) !== "0x"
-
-    params.method = isSmartContract
-      ? ValidationMethod.EIP1271
-      : ValidationMethod.STANDARD
-
-    if (isSmartContract) {
-      params.chainId = paramChainId
-    }
-
-    sig = await provider
-      .getSigner(address.toLowerCase())
-      .signMessage(getMessage(params))
-  }
-
-  return [payload, { params, sig }]
-}
-
 export default useSubmit
-export { useSubmitWithSignWithParamKeyPair, sign, useSubmitWithSign }
+export { useSubmitWithSign }

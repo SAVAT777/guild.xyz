@@ -1,45 +1,47 @@
-import { Icon, useDisclosure } from "@chakra-ui/react"
-import { useWeb3React } from "@web3-react/core"
-import useAccess from "components/[guild]/hooks/useAccess"
-import useGuild from "components/[guild]/hooks/useGuild"
-import { Robot } from "phosphor-react"
-import { CompleteCaptchaModal } from "requirements/Captcha/components/CompleteCaptcha"
-import JoinStep from "./JoinStep"
+import { useWeb3ConnectionManager } from "@/components/Web3ConnectionManager/hooks/useWeb3ConnectionManager"
+import { useDisclosure } from "@/hooks/useDisclosure"
+import { Robot } from "@phosphor-icons/react/dist/ssr"
+import useSWRWithOptionalAuth from "hooks/useSWRWithOptionalAuth"
+import { CompleteCaptchaDialog } from "requirements/Captcha/components/CompleteCaptcha"
+import { JoinStep } from "./JoinStep"
 
 const CompleteCaptchaJoinStep = (): JSX.Element => {
-  const { isActive } = useWeb3React()
+  const { isWeb3Connected } = useWeb3ConnectionManager()
 
-  const { roles } = useGuild()
-  const requirements = roles?.flatMap((role) => role.requirements) ?? []
-  const captchaRequirements = requirements
-    ?.filter((req) => req.type === "CAPTCHA")
-    .map((req) => req.id)
+  const {
+    data: isDone,
+    isLoading,
+    mutate,
+  } = useSWRWithOptionalAuth(`/v2/util/gate-proof-existence/CAPTCHA`)
 
-  const { data: accesses } = useAccess()
-  const requirementAccesses = accesses?.flatMap((access) => access.requirements)
-
-  const isDone = requirementAccesses?.some(
-    (reqAccess) =>
-      captchaRequirements.includes(reqAccess.requirementId) && reqAccess.access
-  )
-
-  const { onOpen, onClose, isOpen } = useDisclosure()
+  const { isOpen, onOpen, setValue } = useDisclosure()
 
   return (
     <>
       <JoinStep
         isDone={isDone}
-        colorScheme="cyan"
-        icon={<Icon as={Robot} />}
         title="Complete CAPTCHA"
-        buttonLabel={isDone ? "Completed" : "Complete"}
-        onClick={onOpen}
-        isDisabled={!isActive && "Connect wallet first"}
+        disabledText="Connect wallet first"
+        buttonProps={{
+          leftIcon: <Robot weight="bold" />,
+          disabled: !isWeb3Connected,
+          isLoading,
+          // TODO: extract it to a constant, just like we did with PLATFORM_COLORS
+          className:
+            "bg-cyan-500 hover:bg-cyan-600 hover:dark:bg-cyan-400 active:bg-cyan-700 active:dark:bg-cyan-300 text-white",
+          onClick: onOpen,
+          children: isDone ? "Completed" : "Complete",
+        }}
       />
 
-      <CompleteCaptchaModal isOpen={isOpen} onClose={onClose} />
+      <CompleteCaptchaDialog
+        open={isOpen}
+        onOpenChange={setValue}
+        onComplete={() => mutate(() => true, { revalidate: false })}
+      />
     </>
   )
 }
 
+// biome-ignore lint/style/noDefaultExport: we only load this component dynamically, so it's much more convenient to use a default export here
 export default CompleteCaptchaJoinStep

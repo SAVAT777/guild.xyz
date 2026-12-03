@@ -1,10 +1,9 @@
 import { Stack } from "@chakra-ui/react"
-import { BigNumber } from "@ethersproject/bignumber"
 import useTokenData from "hooks/useTokenData"
 import { useEffect } from "react"
 import { useFormContext, useWatch } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
 import TokenPicker from "requirements/common/TokenPicker"
+import { RequirementFormProps } from "requirements/types"
 import parseFromObject from "utils/parseFromObject"
 import ChainPicker from "../common/ChainPicker"
 import MinMaxAmount from "../common/MinMaxAmount"
@@ -38,7 +37,7 @@ const TokenForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element 
       `${baseFieldPath}.type`,
       address === "0x0000000000000000000000000000000000000000" ? "COIN" : "ERC20"
     )
-  }, [address])
+  }, [setValue, baseFieldPath, address])
 
   // Fetching token name and symbol
   const {
@@ -47,14 +46,11 @@ const TokenForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element 
 
   useEffect(() => {
     try {
-      setValue(
-        `${baseFieldPath}.balancyDecimals`,
-        BigNumber.from(decimals).toNumber()
-      )
+      setValue(`${baseFieldPath}.balancyDecimals`, decimals)
     } catch {
       setValue(`${baseFieldPath}.balancyDecimals`, undefined)
     }
-  }, [decimals])
+  }, [setValue, baseFieldPath, decimals])
 
   return (
     <Stack spacing={4} alignItems="start">

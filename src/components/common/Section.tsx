@@ -1,5 +1,5 @@
-import { Heading, HStack, Stack, StackProps } from "@chakra-ui/react"
-import { forwardRef, PropsWithChildren } from "react"
+import { HStack, Heading, Stack, StackProps } from "@chakra-ui/react"
+import { PropsWithChildren, forwardRef } from "react"
 
 type Props = {
   title?: string | JSX.Element
@@ -16,25 +16,30 @@ const Section = forwardRef(
     }: PropsWithChildren<Props & Omit<StackProps, "title">>,
     ref: any
   ): JSX.Element => (
-    <Stack ref={ref} w="full" spacing={5} {...rest}>
-      {title && <SectionTitle title={title} titleRightElement={titleRightElement} />}
+    <Stack ref={ref} w="full" spacing={4} {...rest}>
+      {(title || titleRightElement) && (
+        <SectionTitle title={title} titleRightElement={titleRightElement} />
+      )}
       {children}
     </Stack>
   )
 )
 
-const SectionTitle = ({ title, titleRightElement }: Props) => (
+const SectionTitle = ({ title, titleRightElement, ...rest }: Props) => (
   <HStack spacing={2} alignItems="center">
-    <Heading
-      fontSize={{
-        base: "md",
-        sm: "lg",
-      }}
-      as="h3"
-      flexShrink="0"
-    >
-      {title}
-    </Heading>
+    {title && (
+      <Heading
+        fontSize={{
+          base: "md",
+          sm: "lg",
+        }}
+        as="h3"
+        flexShrink="0"
+        {...rest}
+      >
+        {title}
+      </Heading>
+    )}
     {titleRightElement}
   </HStack>
 )

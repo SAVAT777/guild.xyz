@@ -1,26 +1,28 @@
-import { HStack, Icon, Img, Spinner, Text, Tooltip } from "@chakra-ui/react"
-import { useWeb3React } from "@web3-react/core"
+import {
+  Circle,
+  Icon,
+  Img,
+  Spinner,
+  Text,
+  Tooltip,
+  useColorModeValue,
+} from "@chakra-ui/react"
+import { ArrowSquareOut, LockSimple } from "@phosphor-icons/react"
 import usePlatformAccessButton from "components/[guild]/AccessHub/components/usePlatformAccessButton"
 import { useOpenJoinModal } from "components/[guild]/JoinModal/JoinModalProvider"
-import Visibility from "components/[guild]/Visibility"
-import useAccess from "components/[guild]/hooks/useAccess"
+import { ApiRequirementHandlerProvider } from "components/[guild]/RequirementHandlerContext"
 import useGuild from "components/[guild]/hooks/useGuild"
-import useIsMember from "components/[guild]/hooks/useIsMember"
 import Button from "components/common/Button"
-import { Transition, motion } from "framer-motion"
-import { ArrowSquareOut, LockSimple } from "phosphor-react"
-import GoogleCardWarning from "platforms/Google/GoogleCardWarning"
-import { ReactNode, useMemo } from "react"
-import { GuildPlatform, PlatformType, Role, RolePlatform } from "types"
+import useMembership, {
+  useRoleMembership,
+} from "components/explorer/hooks/useMembership"
+import { useMemo, useState } from "react"
+import rewards from "rewards"
+import rewardComponents from "rewards/components"
+import { PlatformName, PlatformType, RolePlatform } from "types"
 import capitalize from "utils/capitalize"
-
-type Props = {
-  role: Role // should change to just roleId when we won't need memberCount anymore
-  platform: RolePlatform
-  withLink?: boolean
-  withMotionImg?: boolean
-  isLinkColorful?: boolean
-}
+import { RewardDisplay } from "./RewardDisplay"
+import { RewardIconProps, RewardProps } from "./types"
 
 const getRewardLabel = (platform: RolePlatform) => {
   switch (platform.guildPlatform.platformId) {
@@ -35,54 +37,62 @@ const getRewardLabel = (platform: RolePlatform) => {
   }
 }
 
-const Reward = ({
-  role,
-  platform,
-  withLink,
-  withMotionImg = false,
-  isLinkColorful,
-}: Props) => {
-  const isMember = useIsMember()
-  const { account } = useWeb3React()
+const Reward = ({ role, platform, withLink, isLinkColorful }: RewardProps) => {
+  const { isMember } = useMembership()
   const openJoinModal = useOpenJoinModal()
 
-  const { hasAccess, isValidating } = useAccess(role.id)
+  const { hasRoleAccess, isValidating } = useRoleMembership(role.id)
   const { label, ...accessButtonProps } = usePlatformAccessButton(
     platform.guildPlatform
   )
 
   const state = useMemo(() => {
-    if (isMember && hasAccess)
+    if (hasRoleAccess)
       return {
         tooltipLabel: label,
         buttonProps: isLinkColorful
           ? { ...accessButtonProps, colorScheme: "blue" }
           : accessButtonProps,
       }
-    if (!account || (!isMember && hasAccess))
+
+    if (!isMember)
       return {
         tooltipLabel: (
           <>
             <Icon as={LockSimple} display="inline" mb="-2px" mr="1" />
-            Join guild to get access
+            Join guild to check access
           </>
         ),
         buttonProps: { onClick: openJoinModal },
       }
+
     return {
       tooltipLabel: "You don't satisfy the requirements to this role",
       buttonProps: { isDisabled: true },
     }
-  }, [isMember, hasAccess, account, accessButtonProps, isLinkColorful])
+  }, [
+    hasRoleAccess,
+    label,
+    isLinkColorful,
+    accessButtonProps,
+    isMember,
+    openJoinModal,
+  ])
+
+  const name =
+    platform.guildPlatform?.platformGuildName ||
+    platform.guildPlatform?.platformGuildData?.name ||
+    platform.guildPlatform?.platformGuildId
 
   return (
     <RewardDisplay
       icon={
-        <RewardIcon
-          rolePlatformId={platform.id}
-          guildPlatform={platform?.guildPlatform}
-          withMotionImg={withMotionImg}
-        />
+        platform.guildPlatform && (
+          <RewardIcon
+            rolePlatformId={platform.id}
+            guildPlatform={platform.guildPlatform}
+          />
+        )
       }
       label={
         <>
@@ -98,28 +108,13 @@ const Reward = ({
                 maxW="full"
                 {...state.buttonProps}
               >
-                {platform.guildPlatform?.platformGuildName ||
-                  platform.guildPlatform?.platformGuildId}
+                {name}
               </Button>
             </Tooltip>
           ) : (
             <Text as="span" fontWeight="bold">
-              {platform.guildPlatform?.platformGuildName ||
-                platform.guildPlatform?.platformGuildId}
+              {name}
             </Text>
-          )}
-        </>
-      }
-      rightElement={
-        <>
-          <Visibility entityVisibility={platform.visibility} />
-
-          {platform.guildPlatform?.platformId === PlatformType.GOOGLE && (
-            <GoogleCardWarning
-              guildPlatform={platform.guildPlatform}
-              roleMemberCount={role.memberCount}
-              size="sm"
-            />
           )}
         </>
       }
@@ -127,57 +122,51 @@ const Reward = ({
   )
 }
 
-const RewardDisplay = ({
-  icon,
-  label,
-  rightElement,
-}: {
-  icon?: ReactNode
-  label: ReactNode
-  rightElement?: ReactNode
-}) => (
-  <HStack pt="3" spacing={0} alignItems={"flex-start"}>
-    {icon}
-
-    <Text px="2" maxW="calc(100% - var(--chakra-sizes-12))">
-      {label}
-    </Text>
-    {rightElement}
-  </HStack>
-)
-
-const MotionImg = motion(Img)
-
 const RewardIcon = ({
   rolePlatformId,
   guildPlatform,
-  withMotionImg = true,
   transition,
-}: {
-  rolePlatformId: number
-  guildPlatform?: GuildPlatform
-  withMotionImg?: boolean
-  transition?: Transition
-}) => {
+}: RewardIconProps) => {
+  const [doIconFallback, setDoIconFallback] = useState(false)
+
+  const rewardConfig =
+    rewards[PlatformType[guildPlatform?.platformId] as PlatformName]
+
   const props = {
-    src: `/platforms/${PlatformType[guildPlatform?.platformId]?.toLowerCase()}.png`,
+    src: guildPlatform?.platformGuildData?.imageUrl ?? rewardConfig?.imageUrl,
     alt: guildPlatform?.platformGuildName,
+    boxSize: 6,
+    rounded: "full",
+    onError: () => {
+      setDoIconFallback(true)
+    },
+  }
+
+  if (!rewardConfig) return null
+
+  const circleBgColor = useColorModeValue("gray.700", "gray.600")
+  const circleProps = {
+    bgColor: circleBgColor,
     boxSize: 6,
   }
 
-  if (withMotionImg)
+  if (doIconFallback || !props.src) {
     return (
-      <MotionImg
-        layoutId={`${rolePlatformId}_reward_img`}
-        transition={{ type: "spring", duration: 0.5, ...transition }}
-        {...props}
-      />
+      <Circle {...circleProps}>
+        <Icon as={rewardConfig.icon} color="white" boxSize={3} />
+      </Circle>
     )
+  }
 
-  return <Img {...props} />
+  return (
+    <Circle as="picture">
+      <source srcSet={rewards[PlatformType[guildPlatform?.platformId]].imageUrl} />
+      <Img {...props} />
+    </Circle>
+  )
 }
 
-const RewardWrapper = ({ platform, ...props }: Props) => {
+const RewardWrapper = ({ platform, ...props }: RewardProps) => {
   const { guildPlatforms } = useGuild()
 
   const guildPlatform = guildPlatforms?.find(
@@ -188,8 +177,16 @@ const RewardWrapper = ({ platform, ...props }: Props) => {
 
   const platformWithGuildPlatform = { ...platform, guildPlatform }
 
-  return <Reward platform={platformWithGuildPlatform} {...props} />
+  const Component =
+    rewardComponents[PlatformType[guildPlatform?.platformId]].SmallRewardPreview ??
+    Reward
+
+  return (
+    <ApiRequirementHandlerProvider roleId={platformWithGuildPlatform.roleId}>
+      <Component platform={platformWithGuildPlatform} {...props} />
+    </ApiRequirementHandlerProvider>
+  )
 }
 
-export { RewardDisplay, RewardIcon }
+export { RewardIcon }
 export default RewardWrapper

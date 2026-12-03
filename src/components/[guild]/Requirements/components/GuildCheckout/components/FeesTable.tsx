@@ -2,27 +2,30 @@ import {
   Collapse,
   Icon,
   Stack,
+  StackProps,
   Table,
   TableContainer,
   Tbody,
   useDisclosure,
 } from "@chakra-ui/react"
+import { CaretDown } from "@phosphor-icons/react"
 import Button from "components/common/Button"
-import { CaretDown } from "phosphor-react"
 import { PropsWithChildren } from "react"
 
 type Props = {
   buttonComponent: JSX.Element
-}
+} & StackProps
 
 const FeesTable = ({
   buttonComponent,
+  bgColor,
   children,
+  ...rest
 }: PropsWithChildren<Props>): JSX.Element => {
   const { isOpen, onToggle } = useDisclosure()
 
   return (
-    <Stack spacing={0}>
+    <Stack w="full" spacing={0} data-test="fees-table" {...rest}>
       <Button
         display="flex"
         w="full"
@@ -45,7 +48,7 @@ const FeesTable = ({
       </Button>
 
       <Collapse in={isOpen} animateOpacity>
-        <TableContainer borderWidth={1} borderRadius="xl" mt={2}>
+        <TableContainer borderWidth={1} borderRadius="xl" mt={2} bgColor={bgColor}>
           <Table variant="simple" size="sm" color="gray">
             <Tbody>{children}</Tbody>
           </Table>

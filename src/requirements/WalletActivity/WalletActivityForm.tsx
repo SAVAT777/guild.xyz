@@ -1,66 +1,69 @@
 import { FormControl, FormLabel, Stack } from "@chakra-ui/react"
+import { consts } from "@guildxyz/types"
 import ControlledSelect from "components/common/ControlledSelect"
 import FormErrorMessage from "components/common/FormErrorMessage"
-import { Chain } from "connectors"
 import { useFormContext, useWatch } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
 import ChainPicker from "requirements/common/ChainPicker"
+import { PROVIDER_TYPES } from "requirements/requirementProvidedValues"
+import { RequirementFormProps, RequirementType } from "requirements/types"
 import { SelectOption } from "types"
 import parseFromObject from "utils/parseFromObject"
-import AlchemyContractDeploy from "./components/AlchemyContractDeploy"
-import AlchemyContractDeployRelative from "./components/AlchemyContractDeployRelative"
-import AlchemyFirstTx from "./components/AlchemyFirstTx"
-import AlchemyFirstTxRelative from "./components/AlchemyFirstTxRelative"
-import AlchemyTxCount from "./components/AlchemyTxCount"
-import AlchemyTxCountRelative from "./components/AlchemyTxCountRelative"
-import AlchemyTxValue from "./components/AlchemyTxValue"
-import AlchemyTxValueRelative from "./components/AlchemyTxValueRelative"
+import CovalentContractCallCount from "./components/CovalentContractCallCount"
+import CovalentContractCallCountRelative from "./components/CovalentContractCallCountRelative"
+import CovalentContractDeploy from "./components/CovalentContractDeploy"
+import CovalentContractDeployRelative from "./components/CovalentContractDeployRelative"
+import CovalentFirstTx from "./components/CovalentFirstTx"
+import CovalentFirstTxRelative from "./components/CovalentFirstTxRelative"
+import CovalentTxCount from "./components/CovalentTxCount"
+import CovalentTxCountRelative from "./components/CovalentTxCountRelative"
 
 const walletActivityRequirementTypes: SelectOption[] = [
   {
-    label: "Wallet age",
-    value: "ALCHEMY_FIRST_TX",
-    WalletActivityRequirement: AlchemyFirstTx,
+    label: "First transaction",
+    value: "COVALENT_FIRST_TX",
+    WalletActivityRequirement: CovalentFirstTx,
   },
   {
-    label: "Wallet age (relative)",
-    value: "ALCHEMY_FIRST_TX_RELATIVE",
-    WalletActivityRequirement: AlchemyFirstTxRelative,
+    label: "First transaction (relative)",
+    value: "COVALENT_FIRST_TX_RELATIVE",
+    WalletActivityRequirement: CovalentFirstTxRelative,
   },
   {
     label: "Deployed a contract",
-    value: "ALCHEMY_CONTRACT_DEPLOY",
-    WalletActivityRequirement: AlchemyContractDeploy,
+    value: "COVALENT_CONTRACT_DEPLOY",
+    WalletActivityRequirement: CovalentContractDeploy,
   },
   {
     label: "Deployed a contract (relative)",
-    value: "ALCHEMY_CONTRACT_DEPLOY_RELATIVE",
-    WalletActivityRequirement: AlchemyContractDeployRelative,
+    value: "COVALENT_CONTRACT_DEPLOY_RELATIVE",
+    WalletActivityRequirement: CovalentContractDeployRelative,
   },
   {
-    label: "Transaction count",
-    value: "ALCHEMY_TX_COUNT",
-    WalletActivityRequirement: AlchemyTxCount,
+    label: "Transactions",
+    value: "COVALENT_TX_COUNT",
+    WalletActivityRequirement: CovalentTxCount,
   },
   {
-    label: "Transaction count (relative)",
-    value: "ALCHEMY_TX_COUNT_RELATIVE",
-    WalletActivityRequirement: AlchemyTxCountRelative,
+    label: "Transactions (relative)",
+    value: "COVALENT_TX_COUNT_RELATIVE",
+    WalletActivityRequirement: CovalentTxCountRelative,
   },
   {
-    label: "Asset movement",
-    value: "ALCHEMY_TX_VALUE",
-    WalletActivityRequirement: AlchemyTxValue,
+    label: "Called a contract method",
+    value: "COVALENT_CONTRACT_CALL_COUNT",
+    WalletActivityRequirement: CovalentContractCallCount,
   },
   {
-    label: "Asset movement (relative)",
-    value: "ALCHEMY_TX_VALUE_RELATIVE",
-    WalletActivityRequirement: AlchemyTxValueRelative,
+    label: "Called a contract method (relative)",
+    value: "COVALENT_CONTRACT_CALL_COUNT_RELATIVE",
+    WalletActivityRequirement: CovalentContractCallCountRelative,
   },
 ]
 
 const WalletActivityForm = ({
   baseFieldPath,
+  field,
+  providerTypesOnly,
 }: RequirementFormProps): JSX.Element => {
   const {
     resetField,
@@ -68,32 +71,35 @@ const WalletActivityForm = ({
   } = useFormContext()
 
   const type = useWatch({ name: `${baseFieldPath}.type` })
+  const isEditMode = !!field?.id
 
-  const selected = walletActivityRequirementTypes.find(
+  const supportedRequirementTypes = walletActivityRequirementTypes
+
+  const selected = supportedRequirementTypes.find(
     (reqType) => reqType.value === type
   )
 
-  const walletActivitySupportedChains: Chain[] = [
-    "ETHEREUM",
-    "POLYGON",
-    "ARBITRUM",
-    "OPTIMISM",
-    "GOERLI",
-    "POLYGON_MUMBAI",
-    ...(!["ALCHEMY_TX_VALUE", "ALCHEMY_TX_VALUE_RELATIVE"].includes(type)
-      ? ["BASE_GOERLI" as Chain]
-      : []),
-  ]
-
   const resetFields = () => {
     resetField(`${baseFieldPath}.address`, { defaultValue: "" })
-    resetField(`${baseFieldPath}.data.minAmount`, { defaultValue: "" })
-    resetField(`${baseFieldPath}.data.maxAmount`, { defaultValue: "" })
-    resetField(`${baseFieldPath}.data.timestamps.minAmount`, { defaultValue: "" })
-    resetField(`${baseFieldPath}.data.timestamps.maxAmount`, { defaultValue: "" })
-    resetField(`${baseFieldPath}.data.txCount`, { defaultValue: "" })
     resetField(`${baseFieldPath}.data.txValue`, { defaultValue: "" })
+
+    resetField(`${baseFieldPath}.data.method`, {
+      defaultValue: "",
+    })
+    resetField(`${baseFieldPath}.data.inputs`, {
+      defaultValue: [],
+    })
+    resetField(`${baseFieldPath}.data.txCount`, {
+      defaultValue: 1,
+    })
+    resetField(`${baseFieldPath}.data.timestamps`, {
+      defaultValue: {},
+    })
   }
+
+  const options = walletActivityRequirementTypes.filter((el) =>
+    providerTypesOnly ? PROVIDER_TYPES.includes(el.value as RequirementType) : true
+  )
 
   return (
     <Stack spacing={4} alignItems="start">
@@ -105,8 +111,9 @@ const WalletActivityForm = ({
         <ControlledSelect
           name={`${baseFieldPath}.type`}
           rules={{ required: "It's required to select a type" }}
-          options={walletActivityRequirementTypes}
+          options={options}
           beforeOnChange={resetFields}
+          isDisabled={isEditMode}
         />
 
         <FormErrorMessage>
@@ -114,13 +121,21 @@ const WalletActivityForm = ({
         </FormErrorMessage>
       </FormControl>
 
-      {selected?.WalletActivityRequirement && (
+      {selected && (
         <>
           <ChainPicker
             controlName={`${baseFieldPath}.chain`}
-            supportedChains={walletActivitySupportedChains}
+            supportedChains={
+              // We only support some chains with these two requirement types
+              selected.value.startsWith("COVALENT_CONTRACT_CALL_COUNT")
+                ? ["INK", "INK_SEPOLIA", "SONIC"]
+                : consts.WALLET_ACTIVITY_CHAINS
+            }
           />
-          <selected.WalletActivityRequirement baseFieldPath={baseFieldPath} />
+
+          {selected?.WalletActivityRequirement && (
+            <selected.WalletActivityRequirement baseFieldPath={baseFieldPath} />
+          )}
         </>
       )}
     </Stack>

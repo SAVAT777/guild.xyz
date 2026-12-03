@@ -1,113 +1,115 @@
+import { Button } from "@/components/ui/Button"
+import { Schemas } from "@guildxyz/types"
+import { ArrowSquareOut, ListPlus } from "@phosphor-icons/react/dist/ssr"
+import RequirementConnectButton from "components/[guild]/Requirements/components/ConnectRequirementPlatformButton"
 import {
-  Icon,
-  ListItem,
-  ModalBody,
-  ModalCloseButton,
-  ModalContent,
-  ModalHeader,
-  ModalOverlay,
-  Text,
-  UnorderedList,
-  useBreakpointValue,
-  useDisclosure,
-} from "@chakra-ui/react"
-import Button from "components/common/Button"
-import { Modal } from "components/common/Modal"
-import SearchBar from "components/explorer/SearchBar"
-import Requirement, {
+  Requirement,
   RequirementProps,
 } from "components/[guild]/Requirements/components/Requirement"
 import { useRequirementContext } from "components/[guild]/Requirements/components/RequirementContext"
-import { ArrowSquareIn, ListPlus } from "phosphor-react"
-import { useEffect, useMemo, useState } from "react"
-import { UseFormSetValue } from "react-hook-form"
-import { FixedSizeList } from "react-window"
+import useRequirement from "components/[guild]/hooks/useRequirement"
+import { useRoleMembership } from "components/explorer/hooks/useMembership"
+import { SearchableListDialog } from "requirements/common/SearchableListDialog"
+import { useDebounceValue } from "usehooks-ts"
+import { isAddress } from "viem"
 
-type Props = RequirementProps & {
-  setValueForBalancy: UseFormSetValue<any>
+function HiddenAllowlistText({ isEmail }: { isEmail: boolean }) {
+  return (
+    <span className="font-normal text-xs">
+      {`Allowlisted ${isEmail ? " email" : ""} addresses are hidden`}
+    </span>
+  )
 }
 
-const AllowlistRequirement = ({
-  setValueForBalancy,
-  ...rest
-}: Props): JSX.Element => {
-  const requirement = useRequirementContext()
+const AllowlistRequirement = ({ ...rest }: RequirementProps): JSX.Element => {
+  const requirement = useRequirementContext<"ALLOWLIST" | "ALLOWLIST_EMAIL">()
+  // TODO: we should add addressCount to the schema, and remove the cast later on
+  const castedRequirement = requirement as unknown as Extract<
+    Schemas["Requirement"],
+    { type: "ALLOWLIST" | "ALLOWLIST_EMAIL" }
+  > & {
+    data: {
+      // These are not included in the schemas, as these are appended on-the-fly by the BE, when sending the response
+      addressCount?: number
+    }
+  }
 
-  const { addresses, hideAllowlist } = requirement.data
+  const [search, setSearch] = useDebounceValue("", 500)
 
-  useEffect(() => {
-    if (setValueForBalancy && addresses)
-      setValueForBalancy("data.validAddresses", addresses)
-  }, [setValueForBalancy, addresses])
+  const {
+    addresses: initialAddresses,
+    hideAllowlist,
+    addressCount,
+    fileId,
+  } = castedRequirement.data
 
-  const { isOpen, onOpen, onClose } = useDisclosure()
-  const [search, setSearch] = useState("")
-  const itemSize = useBreakpointValue({ base: 55, md: 25 })
-
-  const filteredAllowlist = useMemo(
-    () =>
-      addresses?.filter((address) =>
-        address?.toLowerCase()?.includes(search?.toLowerCase())
-      ),
-    [search, addresses]
+  const { data: req, isValidating: isSearchingAddresses } = useRequirement(
+    castedRequirement?.roleId,
+    castedRequirement?.id,
+    search
   )
 
-  const Row = ({ index, style }) => (
-    <ListItem style={style} fontSize={{ base: "md" }} ml="1em" pr="1em">
-      {filteredAllowlist[index]}
-    </ListItem>
-  )
+  const addresses = req?.data?.addresses ?? initialAddresses
+
+  const isEmail = castedRequirement.type === "ALLOWLIST_EMAIL"
+
+  const { reqAccesses } = useRoleMembership(castedRequirement.roleId)
+
+  const hasAccess = reqAccesses?.find(
+    ({ requirementId }) => requirementId === castedRequirement.id
+  )?.access
+
+  const shouldShowSearchHints =
+    !!fileId &&
+    addressCount &&
+    ((!isEmail && !isAddress(search, { strict: false })) ||
+      (isEmail && addresses.length > 1))
 
   return (
     <Requirement
-      image={<Icon as={ListPlus} boxSize={6} />}
+      image={<ListPlus weight="bold" className="size-6" />}
       footer={
-        hideAllowlist && (
-          <Text color="gray" fontSize="xs" fontWeight="normal">
-            Allowlisted addresses are hidden
-          </Text>
+        isEmail ? (
+          <>
+            {!hasAccess && <RequirementConnectButton />}
+            {hideAllowlist && <HiddenAllowlistText isEmail={isEmail} />}
+          </>
+        ) : (
+          hideAllowlist && <HiddenAllowlistText isEmail={isEmail} />
         )
       }
       {...rest}
     >
       {"Be included in "}
       {hideAllowlist ? (
-        "allowlist"
+        `${isEmail ? "email " : ""}allowlist`
       ) : (
-        <Button variant="link" rightIcon={<ArrowSquareIn />} onClick={onOpen}>
-          allowlist
-        </Button>
-      )}
-      <Modal isOpen={isOpen} onClose={onClose} scrollBehavior="inside">
-        <ModalOverlay />
-        <ModalContent maxW="540px">
-          <ModalHeader>Allowlist</ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
-            <SearchBar {...{ search, setSearch }} placeholder="Search address" />
-            <UnorderedList
-              mt="6"
-              ml="2"
-              sx={{ "> div": { overflow: "hidden scroll !important" } }}
+        <SearchableListDialog
+          trigger={
+            <Button
+              variant="unstyled"
+              className="h-auto p-0 underline-offset-2 hover:underline"
+              rightIcon={<ArrowSquareOut weight="bold" />}
             >
-              {filteredAllowlist?.length ? (
-                <FixedSizeList
-                  height={350}
-                  itemCount={filteredAllowlist.length}
-                  itemSize={itemSize}
-                  className="custom-scrollbar"
-                >
-                  {Row}
-                </FixedSizeList>
-              ) : (
-                <Text colorScheme={"gray"} h="350">
-                  No results
-                </Text>
-              )}
-            </UnorderedList>
-          </ModalBody>
-        </ModalContent>
-      </Modal>
+              {`${isEmail ? "email " : ""}allowlist`}
+            </Button>
+          }
+          initialList={addresses}
+          title={isEmail ? "Email allowlist" : "Allowlist"}
+          isLoading={isSearchingAddresses}
+          footer={
+            shouldShowSearchHints && (
+              <p className="text-muted-foreground">
+                Showing <strong>{addresses.length}</strong>{" "}
+                {isEmail ? "email " : " "}
+                addresses from <strong>{addressCount}</strong>. Search to see if an
+                address is included.
+              </p>
+            )
+          }
+          onSearchChange={setSearch}
+        />
+      )}
     </Requirement>
   )
 }

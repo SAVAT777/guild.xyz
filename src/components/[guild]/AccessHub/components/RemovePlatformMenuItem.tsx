@@ -1,9 +1,11 @@
 import { MenuItem, useColorModeValue, useDisclosure } from "@chakra-ui/react"
+import { TrashSimple } from "@phosphor-icons/react"
 import useRemoveGuildPlatform from "components/[guild]/AccessHub/hooks/useRemoveGuildPlatform"
+import { AlreadyGrantedAccessesWillRemainInfo } from "components/[guild]/RolePlatforms/components/RemovePlatformButton/RemovePlatformButton"
 import useGuild from "components/[guild]/hooks/useGuild"
-import RemovePlatformAlert from "components/[guild]/RemovePlatformAlert"
-import { TrashSimple } from "phosphor-react"
-import { useEffect } from "react"
+import ConfirmationAlert from "components/create-guild/Requirements/components/ConfirmationAlert"
+import rewards from "rewards"
+import { PlatformType } from "types"
 
 type Props = {
   platformGuildId: string
@@ -17,16 +19,11 @@ const RemovePlatformMenuItem = ({ platformGuildId }: Props): JSX.Element => {
     (gp) => gp.platformGuildId === platformGuildId
   )
 
-  const {
-    onSubmit,
-    isLoading: isRemoveGuildPlatformLoading,
-    response,
-  } = useRemoveGuildPlatform(guildPlatform?.id)
+  const { isPlatform } = rewards[PlatformType[guildPlatform?.platformId]] ?? {}
 
-  useEffect(() => {
-    if (!response) return
-    onClose()
-  }, [response])
+  const { onSubmit, isLoading, isSigning } = useRemoveGuildPlatform(
+    guildPlatform?.id
+  )
 
   const color = useColorModeValue("red.600", "red.300")
 
@@ -36,14 +33,22 @@ const RemovePlatformMenuItem = ({ platformGuildId }: Props): JSX.Element => {
         Remove reward...
       </MenuItem>
 
-      <RemovePlatformAlert
-        guildPlatform={guildPlatform}
-        keepAccessDescription="Everything on the platform will remain as is for existing members, but accesses by this Guild won’t be managed anymore"
-        revokeAccessDescription="Existing members will lose their accesses on the platform granted by this Guild"
+      <ConfirmationAlert
+        isLoading={isLoading}
+        loadingText={isSigning && "Check your wallet"}
         isOpen={isOpen}
         onClose={onClose}
-        onSubmit={onSubmit}
-        isLoading={isRemoveGuildPlatformLoading}
+        onConfirm={onSubmit}
+        title="Remove reward"
+        description={
+          <>
+            This reward type will be removed completely from the guild, from all
+            roles and pages. If you only want to remove it from the current role,
+            please open <span className="font-semibold">"Edit role"</span>!
+            {isPlatform && <AlreadyGrantedAccessesWillRemainInfo />}
+          </>
+        }
+        confirmationText="Remove"
       />
     </>
   )

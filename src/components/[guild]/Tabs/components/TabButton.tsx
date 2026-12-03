@@ -1,47 +1,61 @@
-import { Box, Tooltip } from "@chakra-ui/react"
+import { useThemeContext } from "components/[guild]/ThemeContext"
 import Button from "components/common/Button"
-import LinkButton from "components/common/LinkButton"
-import { useRouter } from "next/router"
+import Link from "next/link"
 import { PropsWithChildren } from "react"
 import { Rest } from "types"
+import { useIsTabsStuck } from "../Tabs"
 
 type Props = {
-  href: string
+  href?: string
   disabled?: boolean
   tooltipText?: string
+  isActive?: boolean
 } & Rest
 
 const TabButton = ({
   href,
-  disabled = false,
-  tooltipText = "Coming soon",
+  isActive,
   children,
   ...rest
 }: PropsWithChildren<Props>): JSX.Element => {
-  const router = useRouter()
-  const path = router.asPath.split("?")[0].split("/")
-  const currentPath = path.pop()
-  const isActive = currentPath?.split("#")?.[0] === href
+  const { isStuck } = useIsTabsStuck()
+  const { textColor, buttonColorScheme } = useThemeContext() ?? {
+    textColor: "white",
+    buttonColorScheme: "whiteAlpha",
+  }
 
-  return !disabled ? (
-    <LinkButton
-      href={`${path.join("/")}/${href}`}
-      colorScheme="gray"
+  return (
+    <Button
+      {...(href && {
+        as: Link,
+        href,
+        prefetch: false,
+      })}
+      {...(!isStuck && {
+        color: textColor,
+        colorScheme: buttonColorScheme,
+      })}
       variant="ghost"
       isActive={isActive}
+      mx={isActive && 2}
+      sx={{
+        /**
+         * This equals to :first-child, just changed it so we don't get the annoying
+         * emotion error in the console:
+         * https://github.com/emotion-js/emotion/issues/2917#issuecomment-1791940421
+         */
+        ":not(:not(:last-child) ~ *)": {
+          ml: 0,
+        },
+        ":last-child": {
+          mr: 0,
+        },
+      }}
       minW="max-content"
       {...rest}
     >
       {children}
-    </LinkButton>
-  ) : (
-    <Tooltip label={tooltipText} placement="bottom">
-      <Box>
-        <Button variant="ghost" isDisabled {...rest}>
-          {children}
-        </Button>
-      </Box>
-    </Tooltip>
+    </Button>
   )
 }
 

@@ -12,11 +12,11 @@ import {
   Text,
 } from "@chakra-ui/react"
 import FormErrorMessage from "components/common/FormErrorMessage"
-import { Chain, supportedChains } from "connectors"
 import { Controller, useFormContext } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
 import ChainPicker from "requirements/common/ChainPicker"
+import { RequirementFormProps } from "requirements/types"
 import parseFromObject from "utils/parseFromObject"
+import { Chain, supportedChains } from "wagmiConfig/chains"
 import SpaceSelect from "../SpaceSelect"
 import SingleStrategy from "./components/SingleStrategy"
 

@@ -5,23 +5,26 @@ import {
   AccordionItem,
   AccordionPanel,
   Box,
+  Collapse,
   Divider,
   Flex,
   FormControl,
+  FormHelperText,
   FormLabel,
   Icon,
   Input,
   InputGroup,
   InputLeftElement,
+  InputRightElement,
   Spinner,
   Stack,
+  Textarea,
 } from "@chakra-ui/react"
+import { Plus } from "@phosphor-icons/react"
 import Button from "components/common/Button"
-import ControlledSelect from "components/common/ControlledSelect"
 import FormErrorMessage from "components/common/FormErrorMessage"
+import StyledSelect from "components/common/StyledSelect"
 import OptionImage from "components/common/StyledSelect/components/CustomSelectOption/components/OptionImage"
-import { Chain } from "connectors"
-import { Plus } from "phosphor-react"
 import { useEffect, useMemo, useState } from "react"
 import {
   useController,
@@ -29,14 +32,16 @@ import {
   useFormContext,
   useWatch,
 } from "react-hook-form"
-import { RequirementFormProps } from "requirements"
+import { RequirementFormProps } from "requirements/types"
+import { SelectOption } from "types"
 import capitalize from "utils/capitalize"
 import parseFromObject from "utils/parseFromObject"
+import { Chain } from "wagmiConfig/chains"
 import ChainPicker from "../common/ChainPicker"
 import MinMaxAmount from "../common/MinMaxAmount"
 import AttributePicker from "./components/AttributePicker"
+import UploadIDs, { validateNftIds } from "./components/UploadIDs"
 import { useNftMetadataWithTraits } from "./hooks/useNftMetadata"
-import useNfts from "./hooks/useNfts"
 import useNftType from "./hooks/useNftType"
 
 type NftRequirementTypeOption = {
@@ -61,30 +66,52 @@ const nftRequirementTypeOptions: Array<NftRequirementTypeOption> = [
   },
 ]
 
-const traitsSupportedChains: Chain[] = [
+export const traitsSupportedChains: Chain[] = [
   "ETHEREUM",
   "POLYGON",
   "OPTIMISM",
   "ARBITRUM",
 ]
 
+const customFilterOption = (candidate, input) =>
+  candidate.label.toLowerCase().includes(input?.toLowerCase()) ||
+  candidate.value.toLowerCase() === input?.toLowerCase()
+
 const NftForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element => {
+  const [nftRequirementType, setNftRequirementType] = useState<
+    NftRequirementTypeOption["value"]
+  >(
+    field?.data?.attributes?.length
+      ? "ATTRIBUTE"
+      : field?.data?.ids?.length > 0
+        ? "CUSTOM_ID"
+        : "AMOUNT"
+  )
+
   const {
-    register,
-    getValues,
     setValue,
     clearErrors,
+    setError,
+    register,
     formState: { errors, touchedFields },
   } = useFormContext()
 
-  const {
-    field: { value: addressFieldValue, onChange: addressFieldOnChange },
-  } = useController({ name: `${baseFieldPath}.address` })
-
   const type = useWatch({ name: `${baseFieldPath}.type` })
   const chain = useWatch({ name: `${baseFieldPath}.chain` })
-  const nftRequirementType = useWatch({
-    name: `${baseFieldPath}.nftRequirementType`,
+  const address = useWatch({ name: `${baseFieldPath}.address` })
+
+  const {
+    field: { value: ids, onChange: onIDsChange, ...idsField },
+  } = useController({
+    name: `${baseFieldPath}.data.ids`,
+    rules: {
+      validate:
+        nftRequirementType === "CUSTOM_ID"
+          ? (value) =>
+              (value?.every(Boolean) && validateNftIds(value)) ||
+              "Each ID must be a valid number"
+          : undefined,
+    },
   })
 
   const {
@@ -95,10 +122,7 @@ const NftForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element =>
     name: `${baseFieldPath}.data.attributes`,
   })
 
-  const { nftType, isLoading: isNftTypeLoading } = useNftType(
-    addressFieldValue,
-    chain
-  )
+  const { nftType, isLoading: isNftTypeLoading } = useNftType(address, chain)
 
   useEffect(() => {
     if (isNftTypeLoading) return
@@ -109,31 +133,11 @@ const NftForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element =>
       setValue(`${baseFieldPath}.type`, "ERC721")
     if (nftType === "NOUNS" && type !== "NOUNS")
       setValue(`${baseFieldPath}.type`, "NOUNS")
-  }, [nftType, isNftTypeLoading])
+  }, [isNftTypeLoading, nftType, type, setValue, baseFieldPath])
 
-  const [addressInput, setAddressInput] = useState("")
-  const { nfts, isLoading } = useNfts(chain)
-
-  const mappedNfts = useMemo(
-    () =>
-      nfts?.filter(Boolean)?.map((nft) => ({
-        img: nft.logoUri,
-        label: nft.name,
-        value: nft.address,
-        slug: nft.slug,
-      })),
-    [nfts]
-  )
-
-  const pickedNft = mappedNfts?.find((nft) => nft.value === addressFieldValue)
-  const nftName = pickedNft?.label
-  const nftImage = pickedNft?.img
-
-  const [pickedNftSlug, setPickedNftSlug] = useState(null)
   const { isLoading: isMetadataLoading, metadata } = useNftMetadataWithTraits(
     chain,
-    addressFieldValue,
-    pickedNftSlug
+    address
   )
 
   const nftCustomAttributeNames = useMemo(
@@ -157,30 +161,17 @@ const NftForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element =>
   const resetForm = () => {
     if (!parseFromObject(touchedFields, baseFieldPath)?.address) return
     setValue(`${baseFieldPath}.address`, null)
+    clearErrors([`${baseFieldPath}.address`])
+    resetDetails()
+    setNftRequirementType("AMOUNT")
+  }
+
+  // Reset key, value, interval, amount fields on nftRequirementType change
+  const resetDetails = () => {
     setValue(`${baseFieldPath}.data.attributes`, undefined)
     setValue(`${baseFieldPath}.data.id`, null)
     setValue(`${baseFieldPath}.data.minAmount`, undefined)
     setValue(`${baseFieldPath}.data.maxAmount`, undefined)
-    setValue(`${baseFieldPath}.nftRequirementType`, null)
-    clearErrors([
-      `${baseFieldPath}.address`,
-      `${baseFieldPath}.data.attributes`,
-      `${baseFieldPath}.data.id`,
-      `${baseFieldPath}.data.minAmount`,
-      `${baseFieldPath}.data.maxAmount`,
-      `${baseFieldPath}.nftRequirementType`,
-    ])
-  }
-
-  // Reset key, value, interval, amount fields on nftRequirementType change
-  const resetDetails = (newType?: NftRequirementTypeOption["value"]) => {
-    setValue(
-      `${baseFieldPath}.data.attributes`,
-      newType === "ATTRIBUTE" ? [] : undefined
-    )
-    setValue(`${baseFieldPath}.data.id`, null)
-    setValue(`${baseFieldPath}.data.minAmount`, undefined)
-    setValue(`${baseFieldPath}.data.maxAmount`, undefined)
     clearErrors([
       `${baseFieldPath}.data.attributes`,
       `${baseFieldPath}.data.id`,
@@ -189,104 +180,73 @@ const NftForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element =>
     ])
   }
 
-  const customFilterOption = (candidate, input) =>
-    candidate.label.toLowerCase().includes(input?.toLowerCase()) ||
-    candidate.value.toLowerCase() === input?.toLowerCase()
+  /**
+   * Registering the field with `useController` here, because we conditionally
+   * rendered it & some validation rules didn't work properly that way
+   */
+  const { field: requirementDataIdField } = useController({
+    name: `${baseFieldPath}.data.id`,
+    rules: {
+      validate: (value) =>
+        value && nftType === "ERC1155" && nftRequirementType === "AMOUNT"
+          ? /^[0-9]*$/i.test(value) || "ID can only contain numbers"
+          : undefined,
+    },
+  })
 
   return (
     <Stack spacing={4} alignItems="start">
-      <ChainPicker
-        controlName={`${baseFieldPath}.chain` as const}
-        onChange={resetForm}
-      />
+      <ChainPicker controlName={`${baseFieldPath}.chain`} onChange={resetForm} />
 
       <FormControl
         isRequired
         isInvalid={!!parseFromObject(errors, baseFieldPath)?.address}
       >
         <FormLabel>NFT:</FormLabel>
+
         <InputGroup>
-          {addressFieldValue && nftImage && (
+          {metadata?.image && (
             <InputLeftElement>
-              <OptionImage img={nftImage} alt={nftName} />
+              <OptionImage img={metadata.image} alt={metadata.name} />
             </InputLeftElement>
           )}
-
-          <ControlledSelect
-            name={`${baseFieldPath}.address`}
-            rules={{
-              required: "This field is required.",
-              pattern: {
-                value: ADDRESS_REGEX,
-                message:
-                  "Please input a 42 characters long, 0x-prefixed hexadecimal address.",
-              },
-            }}
-            isClearable
-            isLoading={isLoading}
-            placeholder={
-              chain === "ETHEREUM" ? "Search or paste address" : "Paste NFT address"
-            }
-            options={mappedNfts}
-            filterOption={customFilterOption}
-            fallbackValue={
-              addressFieldValue && {
-                label: nftName && nftName !== "-" ? nftName : addressFieldValue,
-                value: addressFieldValue,
-              }
-            }
-            afterOnChange={(newValue) => {
-              setPickedNftSlug(newValue?.slug)
-              setValue(`${baseFieldPath}.type`, "ERC721")
-              setValue(`${baseFieldPath}.data.attributes`, undefined)
-              setValue(`${baseFieldPath}.data.minAmount`, undefined)
-              setValue(`${baseFieldPath}.data.maxAmount`, undefined)
-              setValue(`${baseFieldPath}.nftRequirementType`, null)
-            }}
-            onInputChange={(text, _) => {
-              if (ADDRESS_REGEX.test(text)) {
-                addressFieldOnChange(text)
-                setPickedNftSlug(null)
-              } else setAddressInput(text)
-            }}
-            menuIsOpen={
-              chain === "ETHEREUM" ? undefined : ADDRESS_REGEX.test(addressInput)
-            }
-            // Hiding the dropdown arrow in some cases
-            components={
-              chain !== "ETHEREUM" && {
-                DropdownIndicator: () => null,
-                IndicatorSeparator: () => null,
-              }
-            }
+          <Input
+            {...register(`${baseFieldPath}.address`)}
+            placeholder="Paste NFT contract address"
           />
+          {isMetadataLoading && (
+            <InputRightElement>
+              <Spinner size="sm" />
+            </InputRightElement>
+          )}
         </InputGroup>
 
         <FormErrorMessage>
           {parseFromObject(errors, baseFieldPath)?.address?.message}
         </FormErrorMessage>
+
+        <Collapse in={!!metadata?.name}>
+          <FormHelperText>
+            {!metadata?.name || isMetadataLoading ? "Loading..." : metadata.name}
+          </FormHelperText>
+        </Collapse>
       </FormControl>
 
-      <FormControl
-        isRequired
-        isInvalid={!!parseFromObject(errors, baseFieldPath)?.nftRequirementType}
-      >
+      <FormControl isRequired>
         <FormLabel>Requirement type:</FormLabel>
 
-        <ControlledSelect
-          name={`${baseFieldPath}.nftRequirementType`}
-          rules={{ required: "This field is required." }}
+        <StyledSelect
           isLoading={isMetadataLoading}
-          isDisabled={!addressFieldValue || isMetadataLoading}
+          isDisabled={!address || isMetadataLoading}
           options={mappedNftRequirementTypeOptions}
-          beforeOnChange={(newValue) =>
-            resetDetails(newValue?.value as NftRequirementTypeOption["value"])
-          }
+          value={mappedNftRequirementTypeOptions.find(
+            ({ value }) => value === nftRequirementType
+          )}
+          onChange={(newValue: SelectOption<NftRequirementTypeOption["value"]>) => {
+            resetDetails()
+            setNftRequirementType(newValue.value)
+          }}
         />
-
-        <FormErrorMessage>
-          {parseFromObject(errors, baseFieldPath)?.nftRequirementType?.message}
-        </FormErrorMessage>
       </FormControl>
 
       {nftRequirementType === "ATTRIBUTE" && (
@@ -348,17 +308,7 @@ const NftForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element =>
                 >
                   <FormLabel>ID:</FormLabel>
                   <Input
-                    {...register(`${baseFieldPath}.data.id` as const, {
-                      required:
-                        getValues(`${baseFieldPath}.nftRequirementType`) ===
-                        "CUSTOM_ID",
-                      validate: (value) =>
-                        value &&
-                        nftType === "ERC1155" &&
-                        getValues(`${baseFieldPath}.nftRequirementType`) === "AMOUNT"
-                          ? /^[0-9]*$/i.test(value) || "ID can only contain numbers"
-                          : undefined,
-                    })}
+                    {...requirementDataIdField}
                     defaultValue={field?.data?.id}
                     placeholder="Any index"
                   />
@@ -373,26 +323,35 @@ const NftForm = ({ baseFieldPath, field }: RequirementFormProps): JSX.Element =>
       )}
 
       {nftRequirementType === "CUSTOM_ID" && (
-        <FormControl
-          isRequired
-          isInvalid={!!parseFromObject(errors, baseFieldPath)?.data?.id}
-        >
-          <FormLabel>Custom ID:</FormLabel>
-          <Input
-            {...register(`${baseFieldPath}.data.id` as const, {
-              required:
-                getValues(`${baseFieldPath}.nftRequirementType`) === "CUSTOM_ID"
-                  ? "This field is required."
-                  : undefined,
-              validate: (value) =>
-                getValues(`${baseFieldPath}.nftRequirementType`) === "CUSTOM_ID"
-                  ? /^[0-9]*$/i.test(value) || "ID can only contain numbers"
-                  : undefined,
-            })}
-            defaultValue={field?.data?.id}
-          />
+        <FormControl isInvalid={!!parseFromObject(errors, baseFieldPath)?.data?.ids}>
+          <FormLabel>Token IDs:</FormLabel>
+          <Stack>
+            <UploadIDs
+              onSuccess={(idsArray) => onIDsChange(idsArray)}
+              onError={(error) => setError(`${baseFieldPath}.data.ids`, error)}
+            />
+            <Textarea
+              {...idsField}
+              value={ids?.join("\n")}
+              onChange={(e) => {
+                if (!e.target.value) {
+                  onIDsChange([])
+                  return
+                }
+
+                const idsArray = e.target.value.split("\n")
+                onIDsChange(idsArray)
+              }}
+              placeholder="... or paste IDs here, each one in a new line"
+            />
+          </Stack>
+          <Collapse in={ids?.length > 0}>
+            <FormHelperText>{`${
+              ids?.filter(Boolean).length ?? 0
+            } different IDs`}</FormHelperText>
+          </Collapse>
           <FormErrorMessage>
-            {parseFromObject(errors, baseFieldPath)?.data?.id?.message}
+            {parseFromObject(errors, baseFieldPath)?.data?.ids?.message}
           </FormErrorMessage>
         </FormControl>
       )}

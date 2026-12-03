@@ -1,3 +1,4 @@
+import { accountModalAtom } from "@/components/Providers/atoms"
 import {
   ButtonGroup,
   GridItem,
@@ -12,14 +13,14 @@ import {
   Text,
   useClipboard,
   useDisclosure,
-  usePrevious,
 } from "@chakra-ui/react"
-import Button from "components/common/Button"
+import { Check, CopySimple, PencilSimple } from "@phosphor-icons/react"
 import useUser from "components/[guild]/hooks/useUser"
-import { useWeb3ConnectionManager } from "components/_app/Web3ConnectionManager"
+import Button from "components/common/Button"
+import { env } from "env"
 import { AnimatePresence } from "framer-motion"
 import useGateables from "hooks/useGateables"
-import { Check, CopySimple, PencilSimple } from "phosphor-react"
+import { useSetAtom } from "jotai"
 import { useEffect, useState } from "react"
 import { useFormContext, useWatch } from "react-hook-form"
 import { PlatformType } from "types"
@@ -48,21 +49,12 @@ const GoogleGuildSetup = ({
 }: Props): JSX.Element => {
   const fieldName = `${fieldNameBase}platformGuildId`
 
-  const { gateables, isLoading } = useGateables(PlatformType.GOOGLE, {
-    refreshInterval: 10_000,
-  })
-
   const { isOpen, onClose, onOpen } = useDisclosure()
-
-  const prevGateables = usePrevious(gateables)
-  useEffect(() => {
-    if (gateables?.length > prevGateables?.length) {
-      onClose()
-    }
-  }, [prevGateables, gateables])
-  useEffect(() => {
-    if (gateables?.length === 0) onOpen()
-  }, [gateables])
+  const { gateables, isLoading } = useGateables(PlatformType.GOOGLE, {
+    onSuccess: (data, _key, _config) => {
+      if (data?.length > gateables?.length) onClose()
+    },
+  })
 
   const { control, setValue, reset, handleSubmit } = useFormContext()
   const platformGuildId = useWatch({ control, name: fieldName })
@@ -112,35 +104,32 @@ const GoogleGuildSetup = ({
       >
         <AnimatePresence>
           {(selectedFile ? [selectedFile] : gateables)?.map((file) => (
-            <CardMotionWrapper key={file.platformGuildId}>
-              <GridItem>
-                <GoogleDocCard
-                  file={file}
-                  onSelect={
-                    selectedFile
-                      ? undefined
-                      : (newPlatformGuildId: string) => {
-                          setValue(fieldName, newPlatformGuildId)
-                          if (!fieldNameBase?.length)
-                            setValue(`platformGuildName`, file.name)
-                          if (shouldSetName) setValue("name", file.name)
+            <GoogleDocCard
+              key={file.platformGuildId}
+              file={file}
+              onSelect={
+                selectedFile
+                  ? undefined
+                  : (newPlatformGuildId: string) => {
+                      setValue(fieldName, newPlatformGuildId)
+                      if (!fieldNameBase?.length)
+                        setValue(`platformGuildName`, file.name)
+                      if (shouldSetName) setValue("name", file.name)
 
-                          setValue(`${fieldNameBase}platformGuildData`, {
-                            mimeType: file.mimeType,
-                            iconLink: file.iconLink,
-                          })
+                      setValue(`${fieldNameBase}platformGuildData`, {
+                        mimeType: file.mimeType,
+                        iconLink: file.iconLink,
+                      })
 
-                          if (skipSettings) handleSelect()
-                        }
-                  }
-                  onCancel={
-                    selectedFile?.platformGuildId !== file.platformGuildId
-                      ? undefined
-                      : resetForm
-                  }
-                />
-              </GridItem>
-            </CardMotionWrapper>
+                      if (skipSettings) handleSelect()
+                    }
+              }
+              onCancel={
+                selectedFile?.platformGuildId !== file.platformGuildId
+                  ? undefined
+                  : resetForm
+              }
+            />
           ))}
 
           {!selectedFile && (
@@ -159,13 +148,12 @@ const GoogleGuildSetup = ({
           </GridItem>
         )}
       </SimpleGrid>
-
       <AddDocumentModal isOpen={isOpen} onClose={onClose} />
     </>
   )
 }
 
-const GUILD_EMAIL_ADDRESS = process.env.NEXT_PUBLIC_GOOGLE_SERVICE_ACCOUNT_EMAIL
+const GUILD_EMAIL_ADDRESS = env.NEXT_PUBLIC_GOOGLE_SERVICE_ACCOUNT_EMAIL
 const AddDocumentModal = ({ isOpen, onClose = undefined }) => {
   const { platformUsers } = useUser()
   const googleAcc = platformUsers?.find(
@@ -173,7 +161,7 @@ const AddDocumentModal = ({ isOpen, onClose = undefined }) => {
   )
 
   const { hasCopied, onCopy } = useClipboard(GUILD_EMAIL_ADDRESS)
-  const { openAccountModal } = useWeb3ConnectionManager()
+  const setIsAccountModalOpen = useSetAtom(accountModalAtom)
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} scrollBehavior="inside">
@@ -216,7 +204,7 @@ const AddDocumentModal = ({ isOpen, onClose = undefined }) => {
             <Button
               variant="link"
               color="inherit"
-              onClick={openAccountModal}
+              onClick={() => setIsAccountModalOpen(true)}
               rightIcon={<PencilSimple />}
             >
               {googleAcc?.platformUserData?.username}

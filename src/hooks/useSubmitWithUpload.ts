@@ -11,7 +11,7 @@ const useSubmitWithUpload = (
       setHasClicked(false)
       handleSubmit?.()
     }
-  }, [isLoading, hasClicked])
+  }, [hasClicked, isLoading, setHasClicked, handleSubmit])
 
   const wrappedHandleSubmit = useCallback(
     (event) => {
@@ -27,7 +27,7 @@ const useSubmitWithUpload = (
   return {
     handleSubmit: wrappedHandleSubmit,
     isUploadingShown: hasClicked && isLoading,
-    uploadLoadingText: hasClicked && isLoading ? "Uploading image" : null,
+    uploadLoadingText: hasClicked && isLoading ? "Uploading image" : undefined,
   }
 }
 

@@ -1,7 +1,6 @@
 import {
   Box,
   ChakraProps,
-  Divider,
   Flex,
   HStack,
   Skeleton,
@@ -9,18 +8,16 @@ import {
   Stack,
   Text,
 } from "@chakra-ui/react"
-import { useRolePlatform } from "components/[guild]/RolePlatforms/components/RolePlatformProvider"
-import SetVisibility from "components/[guild]/SetVisibility"
 import ColorCard from "components/common/ColorCard"
 import ColorCardLabel from "components/common/ColorCard/ColorCardLabel"
-import Image from "next/image"
 import { PropsWithChildren } from "react"
 import { Rest } from "types"
 
 type Props = {
-  label: string | JSX.Element
+  label?: string | JSX.Element
   title: string
-  description: string | JSX.Element
+  titleRightElement?: JSX.Element
+  description?: string | JSX.Element
   image: string | JSX.Element
   colorScheme: ChakraProps["color"]
   actionRow?: JSX.Element
@@ -30,6 +27,7 @@ type Props = {
 const RewardCard = ({
   label,
   title,
+  titleRightElement,
   description,
   image,
   colorScheme,
@@ -37,75 +35,76 @@ const RewardCard = ({
   cornerButton,
   children,
   ...rest
-}: PropsWithChildren<Props>) => {
-  const rolePlatform = useRolePlatform()
-
-  return (
-    <ColorCard
-      color={`${colorScheme}.500`}
-      pt={{ base: 10, sm: 11 }}
-      display="flex"
-      flexDir="column"
-      justifyContent="space-between"
-      {...rest}
+}: PropsWithChildren<Props>) => (
+  <ColorCard
+    color={`${colorScheme}.500`}
+    pt={{ base: 10, sm: 11 }}
+    display="flex"
+    flexDir={{ base: "column", sm: "row", md: "column", lg: "row", xl: "column" }}
+    gap={5}
+    justifyContent="space-between"
+    alignItems={{
+      base: "stretch",
+      sm: "center",
+      md: "stretch",
+      lg: "center",
+      xl: "stretch",
+    }}
+    {...rest}
+  >
+    {cornerButton && (
+      <HStack position="absolute" top={2} right={2}>
+        {cornerButton}
+      </HStack>
+    )}
+    <Flex
+      justifyContent={"space-between"}
+      flexDirection={{ base: "column", md: "row" }}
+      w="full"
     >
-      {cornerButton && (
-        <Box position="absolute" top={2} right={2}>
-          {cornerButton}
-        </Box>
-      )}
-      <Flex
-        justifyContent={"space-between"}
-        flexDirection={{ base: "column", md: "row" }}
-        mb={children && 5}
-      >
-        <HStack spacing={3} minHeight={10}>
-          {typeof image === "string" ? (
-            <>
-              {image.length > 0 ? (
-                <Box
-                  overflow={"hidden"}
-                  borderRadius="full"
-                  boxSize={10}
-                  flexShrink={0}
-                  position="relative"
-                >
-                  <Image src={image} alt={title} layout="fill" />
-                </Box>
-              ) : (
-                <SkeletonCircle size="10" />
-              )}
-            </>
-          ) : (
-            image
-          )}
-          <Stack spacing={0}>
-            <HStack>
-              <Skeleton isLoaded={!!title}>
-                <Text fontWeight={"bold"}>{title || "Loading platform..."}</Text>
-              </Skeleton>
-              {rolePlatform && (
-                <SetVisibility
-                  entityType="reward"
-                  fieldBase={`rolePlatforms.${rolePlatform.index}`}
-                />
-              )}
-            </HStack>
-            {description && (
-              <Text as="span" color="gray" fontSize="sm">
-                {description}
-              </Text>
-            )}
-          </Stack>
-        </HStack>
-        {actionRow && (
+      <HStack spacing={3} minHeight={10}>
+        {typeof image === "string" ? (
           <>
-            <Divider my={3} display={{ md: "none" }} />
-            {actionRow}
+            {image.length > 0 ? (
+              <Box
+                overflow={"hidden"}
+                borderRadius="full"
+                boxSize={10}
+                flexShrink={0}
+                position="relative"
+              >
+                <img src={image} alt={title} className="size-full object-cover" />
+              </Box>
+            ) : (
+              <SkeletonCircle size="10" />
+            )}
           </>
+        ) : (
+          image
         )}
-      </Flex>
-      {children}
+        <Stack spacing={0}>
+          <HStack spacing="0">
+            <Skeleton isLoaded={!!title}>
+              <Text fontWeight={"bold"}>{title || "Loading reward..."}</Text>
+            </Skeleton>
+
+            {titleRightElement}
+          </HStack>
+          {typeof description === "string" ? (
+            <Text as="span" color="gray" fontSize="sm" noOfLines={3}>
+              {description}
+            </Text>
+          ) : (
+            description
+          )}
+        </Stack>
+      </HStack>
+      {actionRow}
+    </Flex>
+
+    {children}
+
+    {label && (
       <ColorCardLabel
         fallbackColor="white"
         backgroundColor={`${colorScheme}.500`}
@@ -115,7 +114,8 @@ const RewardCard = ({
         borderBottomRightRadius="xl"
         borderTopLeftRadius="2xl"
       />
-    </ColorCard>
-  )
-}
+    )}
+  </ColorCard>
+)
+
 export default RewardCard

@@ -1,49 +1,36 @@
 import DiscordGuildSetup from "components/common/DiscordGuildSetup"
-import { FormProvider, useFieldArray, useForm, useWatch } from "react-hook-form"
-import { Visibility } from "types"
+import { useWatch } from "react-hook-form"
+import { AddRewardPanelProps } from "rewards"
+import { ConnectPlatformFallback } from "solutions/components/ConnectPlatformFallback"
+import { PlatformGuildData, PlatformType } from "types"
+import { DefaultAddRewardPanelWrapper } from "../DefaultAddRewardPanelWrapper"
 
-type Props = {
-  onSuccess: () => void
-}
-
-const defaultValues = {
-  platformGuildId: null,
-}
-
-const AddDiscordPanel = ({ onSuccess }: Props) => {
-  const methods = useForm({ mode: "all", defaultValues })
-
-  const { append } = useFieldArray({
-    name: "rolePlatforms",
-  })
-
+const AddDiscordPanel = ({ onAdd }: AddRewardPanelProps) => {
+  // TODO: we could somehow extract this piece of logis from here to make sure that AddDiscordPanel doesn't depend on the role form's state
   const rolePlatforms = useWatch({ name: "rolePlatforms" })
 
-  const platformGuildId = useWatch({
-    control: methods.control,
-    name: `platformGuildId`,
-  })
-
-  const roleVisibility: Visibility = useWatch({ name: ".visibility" })
-
   return (
-    <FormProvider {...methods}>
-      <DiscordGuildSetup
-        rolePlatforms={rolePlatforms}
-        fieldName={`platformGuildId`}
-        selectedServer={platformGuildId}
-        defaultValues={defaultValues}
-        onSubmit={() => {
-          append({
-            guildPlatform: { platformName: "DISCORD", platformGuildId },
-            isNew: true,
-            platformRoleId: null,
-            visibility: roleVisibility,
-          })
-          onSuccess()
-        }}
-      />
-    </FormProvider>
+    <DefaultAddRewardPanelWrapper>
+      <ConnectPlatformFallback platform="DISCORD">
+        <DiscordGuildSetup
+          rolePlatforms={rolePlatforms}
+          onSubmit={(data) => {
+            onAdd({
+              guildPlatform: {
+                platformName: "DISCORD",
+                platformId: PlatformType.DISCORD,
+                platformGuildId: data?.id,
+                platformGuildData: {
+                  name: data?.name,
+                  imageUrl: data?.img,
+                } as PlatformGuildData["DISCORD"],
+              },
+              isNew: true,
+            })
+          }}
+        />
+      </ConnectPlatformFallback>
+    </DefaultAddRewardPanelWrapper>
   )
 }
 

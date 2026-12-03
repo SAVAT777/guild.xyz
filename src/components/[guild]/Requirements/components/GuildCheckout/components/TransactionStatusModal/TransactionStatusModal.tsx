@@ -1,14 +1,15 @@
 import {
-  ModalCloseButton,
-  ModalContent,
-  ModalHeader,
-  ModalOverlay,
-} from "@chakra-ui/react"
-import { Modal } from "components/common/Modal"
-import { useGuildCheckoutContext } from "../GuildCheckoutContex"
-import TxError from "./components/TxError"
-import TxInProgress from "./components/TxInProgress"
-import TxSuccess from "./components/TxSuccess"
+  Dialog,
+  DialogCloseButton,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/Dialog"
+import { WaitForTransactionReceiptTimeoutError } from "viem"
+import { useTransactionStatusContext } from "../TransactionStatusContext"
+import { TxError } from "./components/TxError"
+import { TxInProgress } from "./components/TxInProgress"
+import { TxSuccess } from "./components/TxSuccess"
 
 type Props = {
   title: string
@@ -29,26 +30,43 @@ const TransactionStatusModal = ({
   successText,
   errorComponent,
 }: Props): JSX.Element => {
-  const { isInfoModalOpen, onInfoModalClose, txSuccess, txError, txHash } =
-    useGuildCheckoutContext()
+  const {
+    isTxModalOpen,
+    onTxModalClose,
+    onTxModalOpen,
+    txSuccess,
+    txError,
+    txHash,
+  } = useTransactionStatusContext()
 
   return (
-    <Modal
-      isOpen={isInfoModalOpen}
-      onClose={txSuccess ? onInfoModalClose : undefined}
+    <Dialog
+      open={isTxModalOpen}
+      onOpenChange={(open) => {
+        if (open) {
+          onTxModalOpen()
+          return
+        }
+
+        if (!txSuccess) return
+
+        onTxModalClose()
+      }}
     >
-      <ModalOverlay />
-      <ModalContent>
-        <ModalHeader>
-          {txError
-            ? "Transaction failed"
-            : txSuccess
-            ? successTitle ?? "Successful payment"
-            : txHash
-            ? "Transaction is processing..."
-            : title}
-        </ModalHeader>
-        {txSuccess && <ModalCloseButton />}
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {txError instanceof WaitForTransactionReceiptTimeoutError
+              ? "Timeout"
+              : txError
+                ? "Transaction failed"
+                : txSuccess
+                  ? (successTitle ?? "Successful payment")
+                  : txHash
+                    ? "Transaction is processing..."
+                    : title}
+          </DialogTitle>
+        </DialogHeader>
 
         {txError ? (
           <TxError>{errorComponent}</TxError>
@@ -62,9 +80,11 @@ const TransactionStatusModal = ({
         ) : (
           <TxInProgress>{progressComponent}</TxInProgress>
         )}
-      </ModalContent>
-    </Modal>
+
+        {txSuccess && <DialogCloseButton />}
+      </DialogContent>
+    </Dialog>
   )
 }
 
-export default TransactionStatusModal
+export { TransactionStatusModal }

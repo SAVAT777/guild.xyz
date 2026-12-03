@@ -1,42 +1,46 @@
-import { Link } from "@chakra-ui/react"
-import DataBlock from "components/[guild]/Requirements/components/DataBlock"
-import Requirement, {
+import { Anchor } from "@/components/ui/Anchor"
+import {
+  Requirement,
   RequirementProps,
 } from "components/[guild]/Requirements/components/Requirement"
 import { useRequirementContext } from "components/[guild]/Requirements/components/RequirementContext"
-import useSWRImmutable from "swr/immutable"
-import { NooxBadge } from "./NooxForm"
+import { DataBlock } from "components/common/DataBlock"
+import useNooxBadge from "./hooks/useNooxBadge"
 
 const NooxRequirement = (props: RequirementProps) => {
   const requirement = useRequirementContext()
 
-  const { data, isValidating, error } = useSWRImmutable<NooxBadge[]>("/api/noox")
-
-  const badgeData = data?.find((badge) => badge.id === requirement.data.id)
+  const { badgeMetaData, isError, isLoading } = useNooxBadge(requirement.data.id)
 
   return (
-    <Requirement image={badgeData?.image} isImageLoading={isValidating} {...props}>
-      {`Have the `}
-      {!badgeData || isValidating || error ? (
+    <Requirement
+      image={badgeMetaData?.image_thumbnail?.replace(
+        "ipfs://",
+        "https://ipfs.io/ipfs/"
+      )}
+      isImageLoading={isLoading}
+      {...props}
+    >
+      <span>{"Have the "}</span>
+      {!badgeMetaData || isLoading || isError ? (
         <DataBlock
-          isLoading={isValidating}
-          error={error && "API error, please contact Noox to report."}
+          isLoading={isLoading}
+          error={isError ? "Couldn't fetch Noox badge data" : undefined}
         >
           {`#${requirement.data.id}`}
         </DataBlock>
       ) : (
-        <Link
-          href={`https://noox.world/badge/${badgeData?.id}`}
-          isExternal
-          display="inline"
-          colorScheme="blue"
-          fontWeight="medium"
+        <Anchor
+          href={`https://noox.world/badge/${requirement.data.id}`}
+          variant="highlighted"
+          showExternal
+          target="_blank"
         >
-          {badgeData.name}
-        </Link>
+          {badgeMetaData.name}
+        </Anchor>
       )}
 
-      {` Noox badge`}
+      <span>{" Noox badge"}</span>
     </Requirement>
   )
 }

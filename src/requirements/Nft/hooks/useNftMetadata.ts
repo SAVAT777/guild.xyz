@@ -1,6 +1,6 @@
 import { ImageData } from "@nouns/assets"
-import { Chain } from "connectors"
 import useSWRImmutable from "swr/immutable"
+import { Chain } from "wagmiConfig/chains"
 import { nounsAddresses } from "./useNftType"
 
 export type NftMetadata = {
@@ -9,8 +9,6 @@ export type NftMetadata = {
   slug?: string
   traits?: Record<string, Array<string>>
 }
-
-const baseUrl = `${process.env.NEXT_PUBLIC_API}/assets`
 
 const NOUNS_BACKGROUNDS = ["cool", "warm"]
 
@@ -21,7 +19,7 @@ const useNftMetadata = (
 ): { isLoading: boolean; metadata: Omit<NftMetadata, "traits" | "slug"> } => {
   const shouldFetch = chain && address && tokenId
   const { isLoading, data } = useSWRImmutable(
-    shouldFetch ? `${baseUrl}/nft/${chain}/${address}/${tokenId}` : null,
+    shouldFetch ? `/v2/third-party/nft/${chain}/${address}/${tokenId}` : null,
     {
       shouldRetryOnError: false,
     }
@@ -33,8 +31,7 @@ const useNftMetadata = (
 // Works for Ethereum Mainnet NFTs for now
 const useNftMetadataWithTraits = (
   chain: Chain,
-  address: string,
-  slug?: string
+  address: string
 ): { isLoading: boolean; metadata: NftMetadata } => {
   const isNounsContract =
     chain === "ETHEREUM" &&
@@ -43,8 +40,11 @@ const useNftMetadataWithTraits = (
 
   const { data, isLoading } = useSWRImmutable(
     chain === "ETHEREUM" && shouldFetch
-      ? `${baseUrl}/nft/${slug ? slug : `address/${address}`}`
-      : null
+      ? `/v2/third-party/nft/${chain}/${address}`
+      : null,
+    {
+      shouldRetryOnError: false,
+    }
   )
 
   if (isNounsContract) {

@@ -1,101 +1,124 @@
-import { Text, ToastId, useColorModeValue } from "@chakra-ui/react"
-import { useWeb3React } from "@web3-react/core"
-import Button from "components/common/Button"
-import useJsConfetti from "components/create-guild/hooks/useJsConfetti"
+import { usePostHogContext } from "@/components/Providers/PostHogProvider"
+import { useYourGuilds } from "@/hooks/useYourGuilds"
+import { processConnectorError } from "components/[guild]/JoinModal/utils/processConnectorError"
 import useGuild from "components/[guild]/hooks/useGuild"
-import processConnectorError from "components/[guild]/JoinModal/utils/processConnectorError"
+import useRoleGroup from "components/[guild]/hooks/useRoleGroup"
+import useCustomPosthogEvents from "hooks/useCustomPosthogEvents"
 import useMatchMutate from "hooks/useMatchMutate"
 import useShowErrorToast from "hooks/useShowErrorToast"
-import { SignedValdation, useSubmitWithSign } from "hooks/useSubmit"
-import { mutateOptionalAuthSWRKey } from "hooks/useSWRWithOptionalAuth"
-import useToast from "hooks/useToast"
-import { TwitterLogo } from "phosphor-react"
-import { useRef } from "react"
-import { useSWRConfig } from "swr"
-import { Role } from "types"
+import { SignedValidation, useSubmitWithSign } from "hooks/useSubmit"
+import {
+  GuildBase,
+  GuildPlatform,
+  Requirement,
+  RequirementCreationPayloadWithTempID,
+  Role,
+} from "types"
 import fetcher from "utils/fetcher"
 import replacer from "utils/guildJsonReplacer"
-import preprocessRequirements from "utils/preprocessRequirements"
+import preprocessRequirement from "utils/preprocessRequirement"
 
-type RoleOrGuild = Role & { guildId: number }
+export type RoleToCreate = Omit<
+  Role,
+  "id" | "members" | "memberCount" | "position" | "requirements"
+> & {
+  guildId: number
+  roleType?: "NEW"
+  requirements: RequirementCreationPayloadWithTempID[]
+}
 
-const useCreateRole = () => {
-  const toastIdRef = useRef<ToastId>()
-  const { account } = useWeb3React()
+type CreateRoleResponse = Role & {
+  createdGuildPlatforms?: GuildPlatform[]
+  requirements?: Requirement[]
+}
 
-  const { mutate } = useSWRConfig()
+const useCreateRole = ({
+  onSuccess,
+  onError,
+}: {
+  onSuccess?: (res?: CreateRoleResponse) => void
+  onError?: (error: any) => void
+} = {}) => {
+  const { id, mutateGuild } = useGuild()
+  const group = useRoleGroup()
+
+  const { mutate: mutateYourGuilds } = useYourGuilds()
   const matchMutate = useMatchMutate()
+  const { rewardCreated } = useCustomPosthogEvents()
 
-  const toast = useToast()
   const showErrorToast = useShowErrorToast()
-  const triggerConfetti = useJsConfetti()
-  const { id, urlName, mutateGuild } = useGuild()
-  const tweetButtonBackground = useColorModeValue("blackAlpha.100", undefined)
+
+  const { captureEvent } = usePostHogContext()
+  const postHogOptions = {
+    hook: "useCreateRole",
+  }
 
   const fetchData = async (
-    signedValidation: SignedValdation
-  ): Promise<RoleOrGuild> => fetcher("/role", signedValidation)
+    signedValidation: SignedValidation
+  ): Promise<CreateRoleResponse> =>
+    fetcher(`/v2/guilds/${id}/roles`, signedValidation)
 
-  const useSubmitResponse = useSubmitWithSign<RoleOrGuild>(fetchData, {
+  const useSubmitResponse = useSubmitWithSign<CreateRoleResponse>(fetchData, {
     onError: (error_) => {
-      const processedError = processConnectorError(error_)
-      showErrorToast(processedError || error_)
+      showErrorToast({
+        error: processConnectorError(error_.error) ?? error_.error,
+        correlationId: error_.correlationId,
+      })
+      captureEvent("Failed to create role", { ...postHogOptions, error_ })
+      onError?.(error_)
     },
     onSuccess: async (response_) => {
-      triggerConfetti()
+      if (response_?.createdGuildPlatforms?.length > 0) {
+        response_.createdGuildPlatforms.forEach((guildPlatform) => {
+          rewardCreated(guildPlatform.platformId)
+        })
+      }
 
-      toastIdRef.current = toast({
-        duration: 8000,
-        title: "Role successfully created",
-        description: (
-          <>
-            <Text>Let your guild know by sharing it on Twitter</Text>
-            <Button
-              as="a"
-              href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`I've just added a new role to my guild. Check it out, maybe you have access 😉
-guild.xyz/${urlName}`)}`}
-              target="_blank"
-              bg={tweetButtonBackground}
-              leftIcon={<TwitterLogo weight="fill" />}
-              size="sm"
-              onClick={() => toast.close(toastIdRef.current)}
-              mt={3}
-              mb="1"
-              borderRadius="lg"
-            >
-              Share
-            </Button>
-          </>
-        ),
-        status: "success",
+      mutateYourGuilds((prev) => mutateGuildsCache(prev, id), {
+        revalidate: false,
       })
+      matchMutate<GuildBase[]>(
+        /\/guilds\?order/,
+        (prev) => mutateGuildsCache(prev, id),
+        { revalidate: false }
+      )
 
-      mutateOptionalAuthSWRKey(`/guild/access/${id}/${account}`)
-      mutate(`/statusUpdate/guild/${id}`)
+      mutateGuild(
+        (curr) => ({
+          ...curr,
+          roles: [...curr.roles, response_],
+        }),
+        { revalidate: false }
+      )
 
-      matchMutate(/^\/guild\/address\//)
-      matchMutate(/^\/guild\?order/)
-
-      await mutateGuild(async (curr) => ({
-        ...curr,
-        roles: [...curr.roles, response_],
-      }))
       window.location.hash = `role-${response_.id}`
+
+      onSuccess?.(response_)
     },
   })
 
   return {
     ...useSubmitResponse,
-    onSubmit: (data) => {
-      data.requirements = preprocessRequirements(data?.requirements)
+    onSubmit: (data: RoleToCreate) => {
+      data.requirements = data?.requirements?.map(preprocessRequirement)
 
       delete data.roleType
-
       if (data.logic !== "ANY_OF") delete data.anyOfNum
+
+      if (group) data.groupId = group.id
 
       return useSubmitResponse.onSubmit(JSON.parse(JSON.stringify(data, replacer)))
     },
   }
 }
+
+export const mutateGuildsCache = (prev: GuildBase[], guildId: number) =>
+  prev?.map((guild) => {
+    if (guild.id !== guildId) return guild
+    return {
+      ...guild,
+      rolesCount: guild.rolesCount + 1,
+    }
+  })
 
 export default useCreateRole

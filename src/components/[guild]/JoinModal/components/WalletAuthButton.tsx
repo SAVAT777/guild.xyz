@@ -1,23 +1,26 @@
-import { useWeb3React } from "@web3-react/core"
-import { useWeb3ConnectionManager } from "components/_app/Web3ConnectionManager"
-import { Wallet } from "phosphor-react"
+import { walletSelectorModalAtom } from "@/components/Providers/atoms"
+import { useWeb3ConnectionManager } from "@/components/Web3ConnectionManager/hooks/useWeb3ConnectionManager"
+import { SignIn, Wallet } from "@phosphor-icons/react/dist/ssr"
+import { useSetAtom } from "jotai"
 import shortenHex from "utils/shortenHex"
-import ConnectAccount from "./ConnectAccount"
+import { JoinStep } from "./JoinStep"
 
 const WalletAuthButton = (): JSX.Element => {
-  const { openWalletSelectorModal } = useWeb3ConnectionManager()
-  const { account } = useWeb3React()
+  const setIsWalletSelectorModalOpen = useSetAtom(walletSelectorModalAtom)
+  const { address } = useWeb3ConnectionManager()
 
   return (
-    <ConnectAccount
-      account={account ? "Wallet" : "wallet"}
+    <JoinStep
+      isDone={!!address}
+      title="Sign in"
       isRequired
-      icon={<Wallet />}
-      isConnected={account && shortenHex(account, 3)}
-      colorScheme="gray"
-      onClick={openWalletSelectorModal}
+      buttonProps={{
+        leftIcon: !address ? <SignIn weight="bold" /> : <Wallet weight="bold" />,
+        onClick: () => setIsWalletSelectorModalOpen(true),
+        children: !address ? "Sign in" : shortenHex(address, 3),
+      }}
     />
   )
 }
 
-export default WalletAuthButton
+export { WalletAuthButton }

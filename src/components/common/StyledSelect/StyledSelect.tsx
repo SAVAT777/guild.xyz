@@ -5,29 +5,32 @@ import {
   Props,
   Select,
   SelectInstance,
+  components,
 } from "chakra-react-select"
-import { forwardRef, Ref } from "react"
+import { Ref, forwardRef } from "react"
+import { OneOf } from "types"
 import CustomClearIndicator from "./components/CustomClearIndicator"
+import CustomIndicatorsContainerWithCopy from "./components/CustomIndicatorsContainerWithCopy"
 import CustomMenuList from "./components/CustomMenuList"
 import CustomSelectOption from "./components/CustomSelectOption"
 
-export type StyledSelectProps = (
-  | ({ isCreatable: true; noResultText?: string } & CreatableProps<any, any, any>)
-  | ({ isCreatable?: never; noResultText?: string } & Props)
-) & { as?: any }
+export type StyledSelectProps = OneOf<
+  { isCreatable: true; noResultText?: string } & CreatableProps<any, any, any>,
+  { noResultText?: string } & Props
+> & { as?: any; isCopyable?: boolean }
 
 const StyledSelect = forwardRef(
   (
-    { isCreatable, noResultText, ...props }: StyledSelectProps,
+    { isCreatable, noResultText, isCopyable, ...props }: StyledSelectProps,
     ref: Ref<SelectInstance<unknown, boolean, GroupBase<unknown>>>
   ): JSX.Element => {
     const SelectComponent = props.as ?? (isCreatable ? CreatableSelect : Select)
+
     return (
       <SelectComponent
         ref={ref}
         {...props}
         chakraStyles={{
-          ...props.chakraStyles,
           container: (provided) => ({
             ...provided,
             width: "full",
@@ -53,16 +56,28 @@ const StyledSelect = forwardRef(
             pr: 2,
             bgColor: "transparent",
           }),
+          ...props.chakraStyles,
         }}
         components={{
           Option: CustomSelectOption,
           MenuList: (menuListProps) =>
             CustomMenuList({ ...menuListProps, noResultText }),
           ClearIndicator: CustomClearIndicator,
+          IndicatorsContainer: isCopyable
+            ? (containerProps) =>
+                CustomIndicatorsContainerWithCopy({
+                  ...containerProps,
+                  value: props.value,
+                })
+            : components.IndicatorsContainer,
           IndicatorSeparator: null,
           ...props.components,
         }}
-        menuPortalTarget={document?.getElementById("chakra-react-select-portal")}
+        menuPortalTarget={
+          typeof document !== "undefined"
+            ? document.getElementById("chakra-react-select-portal")
+            : undefined
+        }
         menuShouldBlockScroll={true}
         menuShouldScrollIntoView={false}
       />

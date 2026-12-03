@@ -1,28 +1,32 @@
-import {
-  Button,
-  CloseButton,
-  Icon,
-  ModalBody,
-  ModalCloseButton,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  useColorModeValue,
-  useDisclosure,
-} from "@chakra-ui/react"
-import Card from "components/common/Card"
-import DiscardAlert from "components/common/DiscardAlert"
-import { Modal } from "components/common/Modal"
-import DataBlock from "components/[guild]/Requirements/components/DataBlock"
-import Requirement from "components/[guild]/Requirements/components/Requirement"
+import { Button, useDisclosure } from "@chakra-ui/react"
 import { RequirementProvider } from "components/[guild]/Requirements/components/RequirementContext"
-import { Warning } from "phosphor-react"
-import { useCallback, useRef } from "react"
+import { InvalidRequirementErrorBoundary } from "components/[guild]/Requirements/components/RequirementDisplayComponent"
+import RequirementImageEditor from "components/[guild]/Requirements/components/RequirementImageEditor"
+import RequirementNameEditor from "components/[guild]/Requirements/components/RequirementNameEditor"
+import SetVisibility from "components/[guild]/SetVisibility"
+import useVisibilityModalProps from "components/[guild]/SetVisibility/hooks/useVisibilityModalProps"
+import dynamic from "next/dynamic"
+import { PropsWithChildren, memo, useRef } from "react"
 import { FormProvider, useForm, useFormContext } from "react-hook-form"
-import REQUIREMENTS from "requirements"
+import { REQUIREMENT_DISPLAY_COMPONENTS } from "requirements/requirementDisplayComponents"
+import { REQUIREMENT_FORM_COMPONENTS } from "requirements/requirementFormComponents"
+import { RequirementType } from "requirements/types"
+import { Requirement, RoleFormType } from "types"
 import BalancyFooter from "./BalancyFooter"
-import IsNegatedPicker from "./IsNegatedPicker"
+import RemoveRequirementButton from "./RemoveRequirementButton"
+import RequirementBaseCard from "./RequirementBaseCard"
+import UnsupportedRequirementTypeCard from "./UnsupportedRequirementTypeCard"
+
+const DynamicRequirementEditModal = dynamic(() => import("./RequirementEditModal"))
+
+type Props = {
+  index: number
+  type: RequirementType
+  field: Requirement
+  removeRequirement: (index: number) => void
+  updateRequirement: (index: number, data: Requirement) => void
+  isEditDisabled?: boolean
+}
 
 const RequirementEditableCard = ({
   index,
@@ -31,126 +35,132 @@ const RequirementEditableCard = ({
   removeRequirement,
   updateRequirement,
   isEditDisabled = false,
-}) => {
+}: Props) => {
   const { isOpen, onOpen, onClose } = useDisclosure()
-  const RequirementComponent = REQUIREMENTS[type]?.displayComponent
-  const FormComponent = REQUIREMENTS[type]?.formComponent
-  const ref = useRef()
-  const removeButtonColor = useColorModeValue("gray.700", "gray.400")
-  const methods = useForm({ mode: "all", defaultValues: field })
+  const RequirementComponent = REQUIREMENT_DISPLAY_COMPONENTS[type]
+  const FormComponent = REQUIREMENT_FORM_COMPONENTS[type]
 
-  const {
-    isOpen: isAlertOpen,
-    onOpen: onAlertOpen,
-    onClose: onAlertClose,
-  } = useDisclosure()
+  const editButtonRef = useRef()
 
-  const onCloseAndClear = () => {
-    methods.reset()
-    onAlertClose()
-    onClose()
-  }
+  const { setValue } = useFormContext<RoleFormType>()
+  const methods = useForm<Requirement>({
+    mode: "all",
+    defaultValues: field,
+  })
+
+  const showViewOriginal = field?.data?.customName || field?.data?.customImage
 
   const onSubmit = methods.handleSubmit((data) => {
     updateRequirement(index, data)
-    methods.reset(undefined, { keepValues: true })
     onClose()
   })
 
-  // temporary to set values for balancy so it works without opening the edit modal
-  const { setValue } = useFormContext()
-  const setValueForBalancy = useCallback(
-    (path, data) => {
-      setValue(`requirements.${index}.${path}`, data)
-    },
-    [index, setValue]
+  const onRemove = () => removeRequirement(index)
+
+  if (!RequirementComponent)
+    return (
+      <UnsupportedRequirementTypeCard type={type}>
+        <RemoveRequirementButton onClick={() => onRemove()} />
+      </UnsupportedRequirementTypeCard>
+    )
+
+  const rightElement = !isEditDisabled && !!FormComponent && (
+    <Button ref={editButtonRef} size="sm" onClick={onOpen}>
+      Edit
+    </Button>
   )
 
-  if (!RequirementComponent || !FormComponent)
-    return (
-      <Card px="6" py="4" pr="8" pos="relative">
-        <Requirement image={<Icon as={Warning} boxSize={5} color="orange.300" />}>
-          {`Unsupported requirement type: `}
-          <DataBlock>{type}</DataBlock>
-        </Requirement>
-
-        <CloseButton
-          position="absolute"
-          top={2}
-          right={2}
-          color={removeButtonColor}
-          borderRadius={"full"}
-          size="sm"
-          onClick={() => removeRequirement(index)}
-          aria-label="Remove requirement"
-        />
-      </Card>
+  const RequirementImageEditorWithSetValue = memo(
+    ({ children }: PropsWithChildren<unknown>) => (
+      <RequirementImageEditor
+        onSave={(customImage) =>
+          setValue?.(`requirements.${index}.data.customImage`, customImage, {
+            shouldDirty: true,
+          })
+        }
+      >
+        {children}
+      </RequirementImageEditor>
     )
+  )
+
+  const RequirementNameEditorWithSetValue = memo(
+    ({ children }: PropsWithChildren<unknown>) => {
+      const setVisibilityModalProps = useVisibilityModalProps()
+
+      return (
+        <RequirementNameEditor
+          onSave={(customName) => {
+            setValue(`requirements.${index}.data.customName`, customName, {
+              shouldDirty: true,
+            })
+          }}
+          rightElement={
+            <SetVisibility
+              entityType="requirement"
+              mt={-0.5}
+              defaultValues={{
+                visibility: field.visibility,
+                visibilityRoleId: field.visibilityRoleId ?? undefined,
+              }}
+              onSave={({ visibility, visibilityRoleId }) => {
+                setValue(`requirements.${index}.visibility`, visibility, {
+                  shouldDirty: true,
+                })
+                setValue(
+                  `requirements.${index}.visibilityRoleId`,
+                  visibilityRoleId,
+                  {
+                    shouldDirty: true,
+                  }
+                )
+                setVisibilityModalProps.onClose()
+              }}
+              {...setVisibilityModalProps}
+            />
+          }
+        >
+          {children}
+        </RequirementNameEditor>
+      )
+    }
+  )
 
   return (
     <>
-      <Card px="6" py="4" pr="8" pos="relative">
+      <RequirementBaseCard>
         <RequirementProvider requirement={field}>
-          <RequirementComponent
-            fieldRoot={`requirements.${index}`}
-            footer={<BalancyFooter baseFieldPath={`requirements.${index}`} />}
-            setValueForBalancy={setValueForBalancy}
-            rightElement={
-              !isEditDisabled && (
-                <Button ref={ref} size="sm" onClick={onOpen}>
-                  Edit
-                </Button>
-              )
-            }
-          />
+          <InvalidRequirementErrorBoundary rightElement={rightElement}>
+            <RequirementComponent
+              rightElement={rightElement}
+              showViewOriginal={showViewOriginal}
+              imageWrapper={RequirementImageEditorWithSetValue}
+              childrenWrapper={RequirementNameEditorWithSetValue}
+            />
+          </InvalidRequirementErrorBoundary>
         </RequirementProvider>
 
-        <CloseButton
-          position="absolute"
-          top={2}
-          right={2}
-          color={removeButtonColor}
-          borderRadius={"full"}
-          size="sm"
-          onClick={() => removeRequirement(index)}
-          aria-label="Remove requirement"
-        />
-      </Card>
-      <Modal
-        isOpen={isOpen}
-        onClose={methods.formState.isDirty ? onAlertOpen : onClose}
-        scrollBehavior="inside"
-        finalFocusRef={ref}
-        // colorScheme={"dark"}
-      >
-        <ModalOverlay />
-        <ModalContent>
-          <FormProvider {...methods}>
-            <ModalCloseButton
-              onClick={(e) => {
-                e.preventDefault()
-                onCloseAndClear()
-              }}
-            />
-            <ModalHeader>{`Edit ${REQUIREMENTS[type].name} requirement`}</ModalHeader>
-            <ModalBody>
-              <IsNegatedPicker baseFieldPath={``} />
-              <FormComponent baseFieldPath={``} field={field} />
-            </ModalBody>
-            <ModalFooter gap="3">
-              <BalancyFooter baseFieldPath={null} />
-              <Button colorScheme={"green"} onClick={onSubmit} ml="auto">
-                Done
-              </Button>
-            </ModalFooter>
-          </FormProvider>
-        </ModalContent>
-      </Modal>
-      <DiscardAlert
-        isOpen={isAlertOpen}
-        onClose={onAlertClose}
-        onDiscard={onCloseAndClear}
-      />
+        <RemoveRequirementButton onClick={() => onRemove()} />
+      </RequirementBaseCard>
+
+      {!isEditDisabled && !!FormComponent && (
+        <FormProvider {...methods}>
+          <DynamicRequirementEditModal
+            requirementField={field}
+            isOpen={isOpen}
+            onClose={onClose}
+            finalFocusRef={editButtonRef}
+            footer={
+              <>
+                <BalancyFooter baseFieldPath={null} />
+                <Button colorScheme="green" onClick={onSubmit} ml="auto">
+                  Done
+                </Button>
+              </>
+            }
+          />
+        </FormProvider>
+      )}
     </>
   )
 }

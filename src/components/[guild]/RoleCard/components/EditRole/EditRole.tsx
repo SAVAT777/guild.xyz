@@ -1,113 +1,52 @@
 import {
   Box,
-  Collapse,
   Drawer,
   DrawerBody,
   DrawerContent,
-  DrawerFooter,
   DrawerOverlay,
   FormLabel,
   HStack,
   Icon,
   IconButton,
-  useDisclosure,
   VStack,
+  useDisclosure,
 } from "@chakra-ui/react"
+import { PencilSimple } from "@phosphor-icons/react"
+import { ApiRequirementHandlerProvider } from "components/[guild]/RequirementHandlerContext"
 import useGuild from "components/[guild]/hooks/useGuild"
-import RolePlatforms from "components/[guild]/RolePlatforms"
-import SetVisibility from "components/[guild]/SetVisibility"
-import Button from "components/common/Button"
 import DiscardAlert from "components/common/DiscardAlert"
-import DrawerHeader from "components/common/DrawerHeader"
-import ErrorAlert from "components/common/ErrorAlert"
-import OnboardingMarker from "components/common/OnboardingMarker"
 import Section from "components/common/Section"
 import Description from "components/create-guild/Description"
 import DynamicDevTool from "components/create-guild/DynamicDevTool"
 import IconSelector from "components/create-guild/IconSelector"
 import Name from "components/create-guild/Name"
-import SetRequirements from "components/create-guild/Requirements"
-import usePinata from "hooks/usePinata"
-import useSubmitWithUpload from "hooks/useSubmitWithUpload"
+import EditRequirements from "components/create-guild/Requirements/EditRequirements"
 import useWarnIfUnsavedChanges from "hooks/useWarnIfUnsavedChanges"
-import { Check, PencilSimple } from "phosphor-react"
-import { useEffect, useRef } from "react"
-import { FormProvider, useForm, useWatch } from "react-hook-form"
-import getRandomInt from "utils/getRandomInt"
-import mapRequirements from "utils/mapRequirements"
-import DeleteRoleButton from "./components/DeleteRoleButton"
-import useEditRole from "./hooks/useEditRole"
+import { useRef } from "react"
+import { FormProvider } from "react-hook-form"
+import EditRoleFooter from "./components/EditRoleFooter"
+import EditRoleHeader from "./components/EditRoleHeader"
+import EditRolePlatforms from "./components/EditRolePlatforms"
+import RoleGroupSelect from "./components/RoleGroupSelect"
+import useEditRoleForm from "./hooks/useEditRoleForm"
+import useSubmitEditRole from "./hooks/useSubmitEditRole"
 
-const noRequirementsErrorMessage = "Set some requirements, or make the role free"
-
-type Props = {
-  roleId: number
-}
+type Props = { roleId: number }
 
 const EditRole = ({ roleId }: Props): JSX.Element => {
   const { isOpen, onOpen, onClose } = useDisclosure()
   const btnRef = useRef()
 
-  const { roles } = useGuild()
-  const {
-    id,
-    name,
-    description,
-    imageUrl,
-    logic,
-    anyOfNum,
-    requirements,
-    rolePlatforms,
-    visibility,
-  } = roles?.find((role) => role.id === roleId) ?? {}
+  const methods = useEditRoleForm(roleId)
+  const { control, reset, formState, defaultValues } = methods
 
-  const defaultValues = {
-    roleId: id,
-    name,
-    description,
-    imageUrl,
-    logic,
-    anyOfNum: anyOfNum ?? 1,
-    requirements: mapRequirements(requirements),
-    rolePlatforms: rolePlatforms ?? [],
-    visibility,
-  }
-  const methods = useForm({
-    mode: "all",
-    defaultValues,
-  })
-
-  useEffect(() => {
-    const role = roles?.find((r) => r.id === roleId)
-    if (!role) return
-
-    methods.reset({
-      ...role,
-      roleId: role.id,
-      requirements: mapRequirements(role.requirements),
-      rolePlatforms: role.rolePlatforms ?? [],
-      anyOfNum: role.anyOfNum ?? 1,
-    })
-  }, [roles, roleId])
-
-  const handleOpen = () => {
-    onOpen()
-    // needed for correct remove platform behavior after adding new platform -> saving -> opening edit again
-    methods.setValue("rolePlatforms", rolePlatforms ?? [])
-  }
-
-  const onSuccess = () => {
-    onClose()
-    methods.reset(undefined, { keepValues: true })
-  }
-
-  const { onSubmit, isLoading, isSigning, signLoadingText } = useEditRole(
-    id,
-    onSuccess
-  )
-
-  const isDirty = !!Object.keys(methods.formState.dirtyFields).length
-  useWarnIfUnsavedChanges(isDirty && !methods.formState.isSubmitted)
+  /**
+   * TODO: for some reason, isDirty was true & dirtyFields was an empty object and I
+   * couldn't find the underlying problem, so used this workaround here, but we
+   * should definitely find out what causes this strange behaviour!
+   */
+  const isDirty = Object.values(formState.dirtyFields).length > 0
+  useWarnIfUnsavedChanges(isDirty && !formState.isSubmitted)
 
   const {
     isOpen: isAlertOpen,
@@ -116,66 +55,29 @@ const EditRole = ({ roleId }: Props): JSX.Element => {
   } = useDisclosure()
 
   const onCloseAndClear = () => {
-    methods.reset(defaultValues)
+    reset(defaultValues)
     onAlertClose()
     onClose()
   }
 
-  const iconUploader = usePinata({
-    onSuccess: ({ IpfsHash }) => {
-      methods.setValue(
-        "imageUrl",
-        `${process.env.NEXT_PUBLIC_IPFS_GATEWAY}${IpfsHash}`,
-        {
-          shouldTouch: true,
-        }
-      )
-    },
-    onError: () => {
-      methods.setValue("imageUrl", `/guildLogos/${getRandomInt(286)}.svg`, {
-        shouldTouch: true,
-      })
-    },
+  const { onSubmit, isLoading, loadingText, iconUploader } = useSubmitEditRole({
+    roleId,
+    methods,
+    onSuccess: onClose,
   })
 
-  const formRequirements = useWatch({
-    name: "requirements",
-    control: methods.control,
-  })
-  const { handleSubmit, isUploadingShown, uploadLoadingText } = useSubmitWithUpload(
-    (...props) => {
-      methods.clearErrors("requirements")
-      if (!formRequirements || formRequirements?.length === 0) {
-        methods.setError(
-          "requirements",
-          {
-            message: noRequirementsErrorMessage,
-          },
-          { shouldFocus: true }
-        )
-        document.getElementById("free-entry-checkbox")?.focus()
-      } else {
-        return methods.handleSubmit(onSubmit)(...props)
-      }
-    },
-
-    iconUploader.isUploading
-  )
-
-  const loadingText = signLoadingText || uploadLoadingText || "Saving data"
+  const drawerBodyRef = useRef<HTMLDivElement>()
 
   return (
     <>
-      <OnboardingMarker step={0} onClick={handleOpen}>
-        <IconButton
-          ref={btnRef}
-          icon={<Icon as={PencilSimple} />}
-          size="sm"
-          rounded="full"
-          aria-label="Edit role"
-          onClick={handleOpen}
-        />
-      </OnboardingMarker>
+      <IconButton
+        ref={btnRef}
+        icon={<Icon as={PencilSimple} />}
+        size="sm"
+        rounded="full"
+        aria-label="Edit role"
+        onClick={onOpen}
+      />
 
       <Drawer
         isOpen={isOpen}
@@ -186,65 +88,39 @@ const EditRole = ({ roleId }: Props): JSX.Element => {
       >
         <DrawerOverlay />
         <DrawerContent>
-          <DrawerBody className="custom-scrollbar">
+          <DrawerBody ref={drawerBodyRef} className="custom-scrollbar" pb={28}>
             <FormProvider {...methods}>
-              <DrawerHeader
-                title="Edit role"
-                justifyContent="start"
-                spacing={1}
-                alignItems="center"
-                w="full"
-              >
-                <HStack justifyContent={"space-between"} flexGrow={1}>
-                  <SetVisibility entityType="role" />
-                  {roles?.length > 1 && (
-                    <DeleteRoleButton roleId={id} onDrawerClose={onClose} />
-                  )}
-                </HStack>
-              </DrawerHeader>
-              <VStack spacing={10} alignItems="start">
-                <RolePlatforms roleId={roleId} />
-                <Section title="General">
-                  <Box>
-                    <FormLabel>Logo and name</FormLabel>
-                    <HStack spacing={2} alignItems="start">
-                      <IconSelector uploader={iconUploader} />
-                      <Name />
-                    </HStack>
-                  </Box>
-                  <Description />
-                </Section>
-                <SetRequirements />
+              <ApiRequirementHandlerProvider roleId={roleId}>
+                <EditRoleHeader onClose={onCloseAndClear} roleId={roleId} />
+                <VStack spacing={10} alignItems="start">
+                  <EditRolePlatforms roleId={roleId} />
+                  <Section title="General">
+                    <Box>
+                      <FormLabel>Logo and name</FormLabel>
+                      <HStack spacing={2} alignItems="start">
+                        <IconSelector uploader={iconUploader} />
+                        <Name />
+                      </HStack>
+                    </Box>
+                    <Description />
+                    <RoleGroupSelect />
+                  </Section>
 
-                <Collapse
-                  in={!!methods.formState.errors?.requirements}
-                  style={{
-                    width: "100%",
-                  }}
-                >
-                  <ErrorAlert label={noRequirementsErrorMessage} />
-                </Collapse>
-              </VStack>
+                  <EditRequirements roleId={roleId} />
+                </VStack>
+              </ApiRequirementHandlerProvider>
             </FormProvider>
           </DrawerBody>
 
-          <DrawerFooter>
-            <Button variant="outline" mr={3} onClick={onCloseAndClear}>
-              Cancel
-            </Button>
-            <Button
-              isLoading={isLoading || isSigning || isUploadingShown}
-              colorScheme="green"
-              loadingText={loadingText}
-              onClick={handleSubmit}
-              leftIcon={<Icon as={Check} />}
-              data-test="save-role-button"
-            >
-              Save
-            </Button>
-          </DrawerFooter>
+          <EditRoleFooter
+            onClose={onCloseAndClear}
+            onSubmit={onSubmit}
+            isLoading={isLoading}
+            loadingText={loadingText}
+            isDirty={isDirty || iconUploader.isUploading}
+          />
         </DrawerContent>
-        <DynamicDevTool control={methods.control} />
+        <DynamicDevTool control={control} />
       </Drawer>
 
       <DiscardAlert
@@ -256,14 +132,10 @@ const EditRole = ({ roleId }: Props): JSX.Element => {
   )
 }
 
-const EditRoleWrapper = ({ roleId }) => {
+const EditRoleWrapper = ({ roleId }: Props) => {
   const { isDetailed } = useGuild()
   if (!isDetailed)
-    return (
-      <OnboardingMarker step={0}>
-        <IconButton size="sm" rounded="full" aria-label="Edit role" isLoading />
-      </OnboardingMarker>
-    )
+    return <IconButton size="sm" rounded="full" aria-label="Edit role" isLoading />
 
   return <EditRole roleId={roleId} />
 }

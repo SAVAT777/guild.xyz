@@ -1,7 +1,8 @@
 import {
   Box,
-  Heading,
+  Divider,
   HStack,
+  Heading,
   Icon,
   IconButton,
   Img,
@@ -13,44 +14,71 @@ import {
   ModalOverlay,
   SimpleGrid,
   Stack,
-  Tag,
   Text,
   Tooltip,
-  useDisclosure,
   VStack,
+  useDisclosure,
 } from "@chakra-ui/react"
+import { Schemas, schemas } from "@guildxyz/types"
+import { ArrowLeft, CaretRight } from "@phosphor-icons/react"
+import useGuild from "components/[guild]/hooks/useGuild"
 import AddCard from "components/common/AddCard"
 import Button from "components/common/Button"
 import CardMotionWrapper from "components/common/CardMotionWrapper"
 import { Modal } from "components/common/Modal"
 import SearchBar from "components/explorer/SearchBar"
-import useGuild from "components/[guild]/hooks/useGuild"
 import { AnimatePresence, AnimateSharedLayout, usePresence } from "framer-motion"
-import useDebouncedState from "hooks/useDebouncedState"
 import useToast from "hooks/useToast"
-import { ArrowLeft, CaretRight } from "phosphor-react"
-import { FC, forwardRef, useEffect, useRef, useState } from "react"
+import {
+  Dispatch,
+  FC,
+  LegacyRef,
+  SetStateAction,
+  forwardRef,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { FormProvider, useForm, useWatch } from "react-hook-form"
 import REQUIREMENTS, { REQUIREMENTS_DATA } from "requirements"
-import { Visibility } from "types"
+import { REQUIREMENT_FORM_COMPONENTS } from "requirements/requirementFormComponents"
+import {
+  PROVIDER_TYPES,
+  REQUIREMENT_PROVIDED_VALUES,
+} from "requirements/requirementProvidedValues"
+import { RequirementType } from "requirements/types"
+import { Requirement } from "types"
+import preprocessRequirement from "utils/preprocessRequirement"
+import useCreateRequirement from "../hooks/useCreateRequirement"
 import BalancyFooter from "./BalancyFooter"
 import IsNegatedPicker from "./IsNegatedPicker"
+import ProvidedValueDisplay from "./ProvidedValueDisplay"
 
-const GENERAL_REQUIREMENTS_COUNT = 8
+const GENERAL_REQUIREMENTS_COUNT = 13
 const general = REQUIREMENTS_DATA.slice(1, GENERAL_REQUIREMENTS_COUNT + 1)
 const integrations = REQUIREMENTS_DATA.slice(GENERAL_REQUIREMENTS_COUNT + 1)
 
 // call undocumented preload() from next/dynamic, so the components are already loaded when they mount, which is needed for the height animation
-Object.values(REQUIREMENTS).forEach((a: any) => a.formComponent?.render?.preload?.())
+Object.values(REQUIREMENT_FORM_COMPONENTS).forEach((requirementFormComponent) =>
+  requirementFormComponent?.render?.preload?.()
+)
 
 const TRANSITION_DURATION_MS = 200
-const HOME_MAXHEIGHT = "550px"
+const HOME_MAX_HEIGHT = "550px"
 
-const AddRequirement = ({ onAdd }): JSX.Element => {
+type AddRequirementProps = {
+  onAdd?: (req: Requirement) => void
+  providerTypesOnly?: boolean
+}
+
+const AddRequirement = ({
+  onAdd,
+  providerTypesOnly,
+}: AddRequirementProps): JSX.Element => {
   const { isOpen, onOpen, onClose } = useDisclosure()
   const [onCloseAttemptToast, setOnCloseAttemptToast] = useState()
   const toast = useToast()
-  const [selectedType, setSelectedType] = useState<string>()
+  const [selectedType, setSelectedType] = useState<RequirementType>()
   const [height, setHeight] = useState("auto")
   const addCardRef = useRef()
   const homeRef = useRef(null)
@@ -83,7 +111,7 @@ const AddRequirement = ({ onAdd }): JSX.Element => {
       // 10ms setTimeout to ensure these happen after the setHeight above has completed
       setTimeout(() => {
         if (homeRef.current) homeRef.current.style.height = "auto"
-        setHeight(HOME_MAXHEIGHT)
+        setHeight(HOME_MAX_HEIGHT)
       }, 10)
     }
   }, [selectedType, homeRef, formRef])
@@ -93,7 +121,7 @@ const AddRequirement = ({ onAdd }): JSX.Element => {
       <CardMotionWrapper>
         <AddCard
           ref={addCardRef}
-          title="Add requirement"
+          title={providerTypesOnly ? "Add provider requirement" : "Add requirement"}
           onClick={onOpen}
           data-test="add-requirement-button"
         />
@@ -120,9 +148,13 @@ const AddRequirement = ({ onAdd }): JSX.Element => {
                   onClick={() => setSelectedType(null)}
                 />
               )}
-              <Text w="calc(100% - 70px)" noOfLines={1}>{`Add ${
-                REQUIREMENTS[selectedType]?.name ?? ""
-              } requirement`}</Text>
+              <Text w="calc(100% - 70px)" noOfLines={1}>
+                {selectedType
+                  ? `Add ${REQUIREMENTS[selectedType]?.name} requirement`
+                  : providerTypesOnly
+                    ? "Add provider requirement"
+                    : "Add requirement"}
+              </Text>
             </HStack>
           </ModalHeader>
 
@@ -138,13 +170,15 @@ const AddRequirement = ({ onAdd }): JSX.Element => {
           >
             <AddRequirementHome
               ref={homeRef}
-              {...{ selectedType, setSelectedType }}
+              {...{ setSelectedType }}
+              providerTypesOnly={providerTypesOnly}
             />
             <AnimatePresence>
               {selectedType && (
                 <AddRequirementForm
                   ref={formRef}
                   {...{ onAdd, handleClose, selectedType, setOnCloseAttemptToast }}
+                  providerTypesOnly={providerTypesOnly}
                 />
               )}
             </AnimatePresence>
@@ -155,26 +189,81 @@ const AddRequirement = ({ onAdd }): JSX.Element => {
   )
 }
 
-const AddRequirementForm = forwardRef(
-  ({ onAdd, handleClose, selectedType, setOnCloseAttemptToast }: any, ref: any) => {
-    const FormComponent = REQUIREMENTS[selectedType].formComponent
+type AddRequirementFormProps = {
+  onAdd?: (req: Schemas["RequirementCreationPayload"]) => void
+  handleClose: (forceClose?: boolean) => void
+  selectedType?: RequirementType
+  setOnCloseAttemptToast: Dispatch<SetStateAction<string | boolean>>
+  providerTypesOnly?: boolean
+}
 
-    const methods = useForm({ mode: "all" })
-    const roleVisibility: Visibility = useWatch({ name: ".visibility" })
+const AddRequirementForm = forwardRef(
+  (
+    {
+      onAdd,
+      handleClose,
+      selectedType,
+      setOnCloseAttemptToast,
+      providerTypesOnly,
+    }: AddRequirementFormProps,
+    ref: LegacyRef<HTMLDivElement>
+  ) => {
+    const FormComponent = REQUIREMENT_FORM_COMPONENTS[selectedType]
+
+    const methods = useForm<Schemas["RequirementCreationPayload"]>({ mode: "all" })
+
+    const roleId: number = useWatch({ name: "id" })
+    // We need to pass this value later in the code to override `selectedType` with it (e.g. if selectedType is "LENS" we should overwrite it with the actual type, for example with "LENS_TOTAL_FOLLOWERS")
+    const formType = useWatch<Schemas["RequirementCreationPayload"]>({
+      control: methods.control,
+      name: "type",
+    })
 
     const [isPresent, safeToRemove] = usePresence()
     useEffect(() => {
       if (!isPresent) setTimeout(safeToRemove, TRANSITION_DURATION_MS)
-    }, [isPresent])
+    }, [isPresent, safeToRemove])
+
+    const toast = useToast()
+    const {
+      onSubmit: onCreateRequirementSubmit,
+      isLoading: isCreateRequirementLoading,
+    } = useCreateRequirement(roleId, {
+      onSuccess: () => {
+        toast({
+          status: "success",
+          title: "Successfully created requirement",
+        })
+        handleClose(true)
+      },
+    })
 
     const onSubmit = methods.handleSubmit((data) => {
-      onAdd({
-        type: selectedType,
-        visibility: roleVisibility,
-        ...data,
+      if (!selectedType) return
+
+      const { type, ...requirementData } = data
+
+      /**
+       * TODO: This was a quick solution to avoid Zod errors when submitting a
+       * CONTRACT requirement. The type of data.params is {value: number}[] on our
+       * frontend, but it's just a simple number array in the schema. We should fix
+       * this and make sure to not use preprocessRequirements.
+       */
+      const preprocessedRequirement = preprocessRequirement({
+        type: (type ?? selectedType) as any,
+        ...requirementData,
       })
-      handleClose(true)
-    })
+      const requirement = schemas.RequirementCreationPayloadSchema.parse(
+        preprocessedRequirement
+      )
+
+      if (!roleId) {
+        onAdd?.(requirement)
+        handleClose(true)
+      } else {
+        onCreateRequirementSubmit(requirement)
+      }
+    }, console.error)
 
     return (
       <Box
@@ -187,97 +276,95 @@ const AddRequirementForm = forwardRef(
       >
         <FormProvider {...methods}>
           <ModalBody>
-            {selectedType !== "PAYMENT" && <IsNegatedPicker baseFieldPath="" />}
+            {REQUIREMENTS[selectedType].isNegatable && (
+              <IsNegatedPicker baseFieldPath="" />
+            )}
             <FormComponent
               baseFieldPath=""
               addRequirement={onSubmit}
               setOnCloseAttemptToast={setOnCloseAttemptToast}
+              providerTypesOnly={providerTypesOnly}
             />
+
+            {!!REQUIREMENT_PROVIDED_VALUES[formType ?? selectedType] && (
+              <>
+                {" "}
+                <Divider mt={5} mb={3} />
+                <ProvidedValueDisplay
+                  requirement={{
+                    type: formType ?? selectedType,
+                  }}
+                />
+              </>
+            )}
           </ModalBody>
-          {selectedType !== "PAYMENT" && (
-            <ModalFooter gap="3">
-              <BalancyFooter baseFieldPath={null} />
-              <Button colorScheme="green" onClick={onSubmit} ml="auto">
-                Add requirement
-              </Button>
-            </ModalFooter>
-          )}
+
+          <ModalFooter gap="3">
+            <BalancyFooter baseFieldPath={null} />
+            <Button
+              colorScheme="green"
+              onClick={onSubmit}
+              /**
+               * These requirements can be submitted without any modifications, so the button should be enabled by default. We won't need this workaround once we move inside this component.
+               */
+              isDisabled={
+                !methods.formState.isDirty &&
+                !["CAPTCHA", "LINEA_POH"].includes(formType ?? selectedType)
+              }
+              isLoading={isCreateRequirementLoading}
+              loadingText={isCreateRequirementLoading ? "Creating" : undefined}
+              ml="auto"
+            >
+              Add requirement
+            </Button>
+          </ModalFooter>
         </FormProvider>
       </Box>
     )
   }
 )
 
+const DISABLED_REQUIREMENTS: RequirementType[] = ["GUILD_SNAPSHOT"]
 const AddRequirementHome = forwardRef(
-  ({ selectedType, setSelectedType }: any, ref: any) => {
+  ({ setSelectedType, providerTypesOnly }: any, ref: any) => {
     const { featureFlags } = useGuild()
-
     const [search, setSearch] = useState("")
-    const filteredIntegrations = integrations?.filter((integration) =>
-      integration.name.toLowerCase().includes(search.toLowerCase())
-    )
 
-    const debouncedSelectedValue = useDebouncedState(
-      selectedType,
-      TRANSITION_DURATION_MS
+    const filteredIntegrations = integrations?.filter(
+      (integration) =>
+        integration.name.toLowerCase().includes(search.toLowerCase()) &&
+        (providerTypesOnly
+          ? integration.types.some((el) => PROVIDER_TYPES.includes(el))
+          : true)
     )
-
-    const openPaymentRequirementNotionForm = () => {
-      if (typeof window === "undefined") return
-      window
-        .open(
-          "https://notionforms.io/forms/payment-requirement-alpha-interest-form-warden-edition",
-          "_blank"
-        )
-        ?.focus()
-    }
 
     return (
-      <ModalBody
-        ref={ref}
-        minHeight={!debouncedSelectedValue ? HOME_MAXHEIGHT : undefined}
-        maxHeight={HOME_MAXHEIGHT}
-        className="custom-scrollbar"
-      >
+      <ModalBody ref={ref} maxHeight={HOME_MAX_HEIGHT} className="custom-scrollbar">
         <Heading size="sm" mb="3">
           General
         </Heading>
         <SimpleGrid columns={2} gap={2}>
-          {general.map((requirementButton) => {
-            const isPayment = requirementButton.types[0] === "PAYMENT"
-            const isPaymentAllowed = featureFlags?.includes("PAYMENT_REQUIREMENT")
-
-            return (
+          {general
+            .filter(
+              (req) =>
+                !DISABLED_REQUIREMENTS.includes(req.types[0]) &&
+                (providerTypesOnly
+                  ? req.types.some((el) => PROVIDER_TYPES.includes(el))
+                  : true)
+            )
+            .map((requirementButton) => (
               <Button
                 key={requirementButton.types[0]}
                 w="full"
                 py={11}
-                onClick={() =>
-                  isPayment && !isPaymentAllowed
-                    ? openPaymentRequirementNotionForm()
-                    : setSelectedType(requirementButton.types[0])
-                }
+                onClick={() => setSelectedType(requirementButton.types[0])}
               >
                 <VStack w="full" whiteSpace="break-spaces">
                   <Icon as={requirementButton.icon as FC} boxSize={6} />
                   <Text as="span">{requirementButton.name}</Text>
                 </VStack>
-
-                {isPayment && (
-                  <Tag
-                    position="absolute"
-                    top={2}
-                    right={2}
-                    size="sm"
-                    bgColor="blue.500"
-                    color="white"
-                  >
-                    Alpha
-                  </Tag>
-                )}
               </Button>
-            )
-          })}
+            ))}
         </SimpleGrid>
 
         <Heading size="sm" mb="3" mt="8">
@@ -292,7 +379,7 @@ const AddRequirementHome = forwardRef(
                 filteredIntegrations.map((requirementButton) => (
                   <CardMotionWrapper key={requirementButton.types[0]}>
                     <Tooltip
-                      isDisabled={!(requirementButton as any).disabled}
+                      isDisabled={!(requirementButton as any).isDisabled}
                       label="Temporarily unavailable"
                       hasArrow
                     >
@@ -301,12 +388,16 @@ const AddRequirementHome = forwardRef(
                         py="8"
                         px="6"
                         leftIcon={
-                          <Img src={requirementButton.icon as string} boxSize="6" />
+                          typeof requirementButton.icon === "string" ? (
+                            <Img src={requirementButton.icon} boxSize="6" />
+                          ) : (
+                            <Icon as={requirementButton.icon} boxSize={6} />
+                          )
                         }
                         rightIcon={<Icon as={CaretRight} />}
                         iconSpacing={4}
                         onClick={() => setSelectedType(requirementButton.types[0])}
-                        isDisabled={(requirementButton as any).disabled}
+                        isDisabled={(requirementButton as any).isDisabled}
                         sx={{ ".chakra-text": { w: "full", textAlign: "left" } }}
                       >
                         {requirementButton.name}

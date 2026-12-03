@@ -1,5 +1,4 @@
 import { mode } from "@chakra-ui/theme-tools"
-import "react-notion-x/src/styles.css"
 
 const styles = {
   global: (props) => ({
@@ -8,6 +7,11 @@ const styles = {
       "--fg-color-2": "var(--chakra-colors-chakra-body-text) !important",
       "--fg-color-3": "var(--chakra-colors-chakra-body-text) !important",
       "--fg-color-5": "var(--chakra-colors-gray-600) !important",
+    },
+
+    body: {
+      background: "hsl(var(--background))",
+      backgroundColor: "hsl(var(--background))",
     },
 
     ul: {
@@ -48,7 +52,7 @@ const styles = {
       borderTopLeftRadius: 0,
       borderBottomLeftRadius: 0,
     },
-    "#lottie path": {
+    ".dotlottie-container:not(.keep-colors) path": {
       fill: mode("currentColor", "white")(props),
       stroke: mode("currentColor", "white")(props),
       strokeWidth: "2px",
@@ -61,37 +65,67 @@ const styles = {
       "0%": { opacity: 0, transform: "translateY(10px)" },
       "100%": { opacity: 1, transform: "translateY(0px)" },
     },
+    "@keyframes rotate": {
+      from: {
+        transform: "rotate(0)",
+      },
+      to: {
+        transform: "rotate(360deg)",
+      },
+    },
 
-    ".notion-page": {
-      width: "var(--chakra-sizes-full) !important",
-      "@media (min-width : 1080px)": {
-        borderRadius: "15px",
-        background: "var(--chakra-colors-whiteAlpha-50)",
-        paddingX: "6 !important",
-        paddingY: "20px !important",
-      },
-      display: "inline-block !important",
-      ".notion-simple-table": {
-        fontFamily: "var(--chakra-fonts-body)",
-        lineHeight: "var(--chakra-lineHeights-base)",
-        "tr:last-child td": {
-          border: "1px solid var(--chakra-colors-gray-600)",
-        },
-        "tr td": {
-          border: "1px solid var(--chakra-colors-gray-600)",
-        },
-      },
-    },
-    ".notion": {
-      fontFamily: "var(--chakra-fonts-body)",
-      lineHeight: "var(--chakra-lineHeights-base)",
-    },
     "#walletconnect-wrapper": {
       color: "black",
     },
 
     ".intercom-lightweight-app": {
-      zIndex: "1 !important",
+      zIndex: "banner !important",
+    },
+    ".lexical-content-editable": {
+      resize: "vertical",
+      overflow: "auto",
+      padding: "0.5rem",
+      minHeight: "4rem",
+      backgroundColor: "var(--chakra-colors-blackAlpha-300)",
+      border: "1px solid transparent",
+      ":focus-visible": {
+        borderRadius: "inherit",
+        borderTopRadius: "none",
+        outline: "none",
+        border: "1px solid var(--chakra-colors-gray-500)",
+        boxShadow: "0 0 0 1px var(--chakra-colors-gray-500)",
+      },
+      h1: {
+        fontWeight: "bold",
+        fontSize: "var(--chakra-fontSizes-2xl)",
+      },
+      h2: {
+        fontWeight: "bold",
+        fontSize: "var(--chakra-fontSizes-lg)",
+      },
+      ul: {
+        marginLeft: "1rem",
+        listStyle: "disc",
+      },
+      ol: {
+        marginLeft: "1rem",
+        listStyle: "decimal",
+      },
+      blockquote: {
+        borderLeft: "2px",
+        paddingLeft: "1rem",
+        borderColor: "var(--chakra-colors-gray-500)",
+      },
+      a: {
+        color: "var(--chakra-colors-blue-500)",
+      },
+    },
+    ".chakra-ui-light .lexical-content-editable": {
+      backgroundColor: "var(--chakra-colors-white)",
+    },
+
+    ".noPointerEvents": {
+      pointerEvents: "none",
     },
   }),
 }

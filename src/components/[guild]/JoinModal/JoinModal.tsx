@@ -1,122 +1,215 @@
+import { walletSelectorModalAtom } from "@/components/Providers/atoms"
+import { useWeb3ConnectionManager } from "@/components/Web3ConnectionManager/hooks/useWeb3ConnectionManager"
+import { anchorVariants } from "@/components/ui/Anchor"
+import { Button } from "@/components/ui/Button"
+import { Collapsible, CollapsibleContent } from "@/components/ui/Collapsible"
 import {
-  Divider,
-  ModalBody,
-  ModalCloseButton,
-  ModalContent,
-  ModalHeader,
-  ModalOverlay,
-  VStack,
-} from "@chakra-ui/react"
-import { useWeb3React } from "@web3-react/core"
-import { Error } from "components/common/Error"
-import { Modal } from "components/common/Modal"
-import ModalButton from "components/common/ModalButton"
-import DynamicDevTool from "components/create-guild/DynamicDevTool"
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/Dialog"
+import { Separator } from "@/components/ui/Separator"
+import { useErrorToast } from "@/components/ui/hooks/useErrorToast"
+import { cn } from "@/lib/utils"
+import { ArrowRight } from "@phosphor-icons/react/dist/ssr"
 import useGuild from "components/[guild]/hooks/useGuild"
+import { useAtomValue } from "jotai"
+import dynamic from "next/dynamic"
+import { ComponentType, Fragment } from "react"
 import { FormProvider, useForm } from "react-hook-form"
-import { PlatformName, PlatformType, RequirementType } from "types"
-import CompleteCaptchaJoinStep from "./components/CompleteCaptchaJoinStep"
-import ConnectPlatform from "./components/ConnectPlatform"
-import ConnectPolygonIDJoinStep from "./components/ConnectPolygonIDJoinStep"
-import WalletAuthButton from "./components/WalletAuthButton"
-import useJoin from "./hooks/useJoin"
-import processJoinPlatformError from "./utils/processJoinPlatformError"
+import rewards from "rewards"
+import { ConnectPlatform } from "./components/ConnectPlatform"
+import { ShareSocialsCheckbox } from "./components/ShareSocialsCheckbox"
+import { WalletAuthButton } from "./components/WalletAuthButton"
+import { GetRewardsJoinStep } from "./components/progress/GetRewardsJoinStep"
+import { GetRolesJoinStep } from "./components/progress/GetRolesJoinStep"
+import { SatisfyRequirementsJoinStep } from "./components/progress/SatisfyRequirementsJoinStep"
+import { useJoin } from "./hooks/useJoin"
+import { JoinForm, Joinable } from "./types"
 
-type Props = {
+const customJoinStep: Partial<Record<Joinable, ComponentType<unknown>>> = {
+  CAPTCHA: dynamic(() => import("./components/CompleteCaptchaJoinStep")),
+  EMAIL: dynamic(() => import("./components/ConnectEmailJoinStep")),
+}
+
+const JoinModal = ({
+  isOpen,
+  onClose,
+}: {
   isOpen: boolean
   onClose: () => void
-}
+}): JSX.Element => {
+  const { isWeb3Connected } = useWeb3ConnectionManager()
+  const isWalletSelectorModalOpen = useAtomValue(walletSelectorModalAtom)
+  const { name, requiredPlatforms, featureFlags } = useGuild()
 
-type ExtractPrefix<T> = T extends `${infer Prefix}_${string}` ? Prefix : T
-type Joinable = PlatformName | ExtractPrefix<RequirementType>
-
-const joinableRequirementPlatforms = new Set<Joinable>([
-  "TWITTER",
-  "GITHUB",
-  "CAPTCHA",
-  "POLYGON",
-])
-
-const customJoinStep: Partial<Record<Joinable, () => JSX.Element>> = {
-  POLYGON: ConnectPolygonIDJoinStep,
-  CAPTCHA: CompleteCaptchaJoinStep,
-}
-
-const JoinModal = ({ isOpen, onClose }: Props): JSX.Element => {
-  const { isActive } = useWeb3React()
-  const { name, guildPlatforms, roles } = useGuild()
-
-  const methods = useForm({
+  const methods = useForm<JoinForm>({
     mode: "all",
     defaultValues: {
-      platforms: {},
+      shareSocials: featureFlags?.includes("CRM") ? true : undefined,
     },
   })
   const { handleSubmit } = methods
 
-  const allJoinables = new Set<Joinable>()
+  const renderedSteps = (requiredPlatforms ?? []).map((platform, index) => {
+    const shouldRenderSeparator = index < (requiredPlatforms?.length ?? 0) - 1
 
-  guildPlatforms?.forEach((platform) =>
-    allJoinables.add(PlatformType[platform.platformId] as Joinable)
-  )
-
-  roles?.forEach((role) =>
-    role.requirements.forEach(({ type }) => {
-      const joinable = type.split("_")[0] as Joinable
-      if (joinableRequirementPlatforms.has(joinable)) {
-        allJoinables.add(joinable)
-      }
-    })
-  )
-
-  const renderedSteps = [...allJoinables].map((platform) => {
     if (platform in customJoinStep) {
       const ConnectComponent = customJoinStep[platform]
-      return <ConnectComponent key={platform} />
+      if (!ConnectComponent) return null
+      return (
+        <Fragment key={platform}>
+          <ConnectComponent />
+          {shouldRenderSeparator && <Separator />}
+        </Fragment>
+      )
     }
-    return <ConnectPlatform key={platform} platform={platform as PlatformName} />
+
+    if (!rewards[platform]?.isPlatform) return null
+
+    return (
+      <Fragment key={platform}>
+        <ConnectPlatform platform={platform} />
+        {shouldRenderSeparator && <Separator />}
+      </Fragment>
+    )
   })
 
-  const {
-    isLoading,
-    onSubmit,
-    error: joinError,
-    isSigning,
-    signLoadingText,
-  } = useJoin(() => {
-    methods.setValue("platforms", {})
-    onClose()
+  const errorToast = useErrorToast()
+
+  const { isLoading, onSubmit, joinProgress, reset } = useJoin({
+    onSuccess: () => onClose(),
+    onError: (err) => {
+      errorToast(err)
+      reset()
+    },
   })
+
+  const onJoin = (data: JoinForm) => {
+    onSubmit({
+      shareSocials: data?.shareSocials,
+    })
+  }
+
+  const isInDetailedProgressState = !!joinProgress
+    ? joinProgress?.state === "MANAGING_ROLES" ||
+      joinProgress?.state === "MANAGING_REWARDS" ||
+      joinProgress?.state === "FINISHED"
+    : false
+
+  const hasNoAccess = !!joinProgress && joinProgress.state === "NO_ACCESS"
+
+  const { roles } = useGuild()
+
+  const onClick = () => {
+    onClose()
+    window.location.hash = `role-${roles?.[0]?.id}`
+  }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose}>
-      <ModalOverlay />
-      <ModalContent>
-        <FormProvider {...methods}>
-          <ModalHeader>Join {name}</ModalHeader>
-          <ModalCloseButton />
-          <ModalBody>
-            <Error error={joinError} processError={processJoinPlatformError} />
-            <VStack spacing="3" alignItems="stretch" w="full" divider={<Divider />}>
-              <WalletAuthButton />
-              {renderedSteps}
-            </VStack>
-            <ModalButton
-              mt="8"
-              onClick={handleSubmit(onSubmit)}
-              colorScheme="green"
-              isLoading={isSigning || isLoading}
-              loadingText={signLoadingText || "Joining Guild"}
-              isDisabled={!isActive}
+    <Dialog
+      open={isOpen}
+      onOpenChange={(newIsOpen) => (!newIsOpen ? onClose() : {})}
+    >
+      <DialogContent trapFocus={!isWalletSelectorModalOpen}>
+        <DialogHeader>
+          <DialogTitle>{`Join ${name}`}</DialogTitle>
+        </DialogHeader>
+
+        <DialogBody>
+          <FormProvider {...methods}>
+            <Collapsible open={!isInDetailedProgressState}>
+              <CollapsibleContent>
+                <div className="mb-3 flex w-full flex-col items-stretch gap-3">
+                  <WalletAuthButton />
+                  {renderedSteps?.length > 0 && <Separator />}
+                  {renderedSteps}
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+
+            {/* Wrapper div to apply the margin when the collapse is `display: none` too */}
+            <div
+              className={cn("mb-8", {
+                "mb-2.5": isInDetailedProgressState,
+              })}
             >
-              Join guild
-            </ModalButton>
-          </ModalBody>
-        </FormProvider>
-      </ModalContent>
-      <DynamicDevTool control={methods.control} />
-    </Modal>
+              <Collapsible open={isLoading || hasNoAccess}>
+                <CollapsibleContent>
+                  {!isInDetailedProgressState && <Separator className="mb-3" />}
+                  <SatisfyRequirementsJoinStep
+                    joinState={joinProgress}
+                    fallbackText={
+                      hasNoAccess && (
+                        <p>
+                          {`You're not eligible with your connected accounts. `}
+                          <Button
+                            variant="unstyled"
+                            className={anchorVariants({
+                              variant: "muted",
+                              className: "h-auto p-0",
+                            })}
+                            rightIcon={<ArrowRight weight="bold" />}
+                            onClick={onClick}
+                          >
+                            See requirements
+                          </Button>
+                        </p>
+                      )
+                    }
+                    className="gap-2.5"
+                  />
+                </CollapsibleContent>
+              </Collapsible>
+            </div>
+
+            {isInDetailedProgressState && <Separator className="mb-2.5" />}
+
+            <Collapsible open={isInDetailedProgressState}>
+              <CollapsibleContent>
+                <div className="mb-6 flex w-full flex-col items-stretch gap-2.5">
+                  <GetRolesJoinStep joinState={joinProgress} />
+                  <Separator />
+                  <GetRewardsJoinStep joinState={joinProgress} />
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+
+            <Collapsible open={!(isLoading || hasNoAccess)}>
+              <CollapsibleContent>
+                {featureFlags?.includes("CRM") && <ShareSocialsCheckbox />}
+              </CollapsibleContent>
+            </Collapsible>
+
+            <Button
+              colorScheme={hasNoAccess ? "secondary" : "success"}
+              variant={hasNoAccess ? "outline" : "solid"}
+              size={hasNoAccess ? "md" : "lg"}
+              onClick={handleSubmit(onJoin)}
+              isLoading={isLoading}
+              loadingText={
+                !!joinProgress && joinProgress.state === "FINISHED"
+                  ? "Finalizing results"
+                  : !!joinProgress
+                    ? "See status above"
+                    : "Checking access"
+              }
+              disabled={!isWeb3Connected}
+              className="mt-2"
+              data-testid="check-access-to-join-button"
+            >
+              {hasNoAccess ? "Recheck access" : "Check access to join"}
+            </Button>
+          </FormProvider>
+        </DialogBody>
+
+        <DialogCloseButton />
+      </DialogContent>
+    </Dialog>
   )
 }
 
-export default JoinModal
+export { JoinModal }

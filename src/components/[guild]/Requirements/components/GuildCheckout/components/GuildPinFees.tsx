@@ -1,15 +1,16 @@
 import { HStack, Skeleton, Td, Text, Tr } from "@chakra-ui/react"
-import { formatUnits } from "@ethersproject/units"
-import { useWeb3React } from "@web3-react/core"
-import { Chains, RPC } from "connectors"
+import useGuild from "components/[guild]/hooks/useGuild"
+import { formatUnits } from "viem"
+import { CHAIN_CONFIG } from "wagmiConfig/chains"
 import useGuildPinFee from "../hooks/useGuildPinFee"
+import FeePopover from "./FeePopover"
 import FeesTable from "./FeesTable"
 import PriceFallback from "./PriceFallback"
 
 const GuildPinFees = (): JSX.Element => {
-  const { chainId } = useWeb3React()
+  const { guildPin } = useGuild()
   const { guildPinFee, guildPinFeeError, isGuildPinFeeLoading } = useGuildPinFee()
-  const { symbol, decimals } = RPC[Chains[chainId]]?.nativeCurrency ?? {}
+  const { symbol, decimals } = CHAIN_CONFIG[guildPin.chain].nativeCurrency
 
   const guildPinFeeInFloat =
     guildPinFee && decimals && parseFloat(formatUnits(guildPinFee, decimals))
@@ -18,14 +19,17 @@ const GuildPinFees = (): JSX.Element => {
     <FeesTable
       buttonComponent={
         <HStack justifyContent={"space-between"} w="full">
-          <Text fontWeight={"medium"}>Minting fee:</Text>
+          <HStack spacing={1}>
+            <Text fontWeight={"medium"}>Minting fee</Text>
+            <FeePopover />
+          </HStack>
 
           <PriceFallback pickedCurrency={symbol} error={guildPinFeeError}>
             <Text as="span">
               <Skeleton isLoaded={!isGuildPinFeeLoading}>
-                <Text as="span">
+                <Text as="span" data-testid="guild-pin-fee">
                   {guildPinFeeInFloat
-                    ? `${Number(guildPinFeeInFloat.toFixed(3))} `
+                    ? `${Number(guildPinFeeInFloat.toFixed(5))} `
                     : "0.00 "}
                   {symbol}
                 </Text>
@@ -48,23 +52,18 @@ const GuildPinFees = (): JSX.Element => {
         <Td isNumeric>
           <Skeleton isLoaded={!!guildPinFeeInFloat}>
             {guildPinFeeInFloat
-              ? `${Number(guildPinFeeInFloat.toFixed(3))} ${symbol}`
+              ? `${Number(guildPinFeeInFloat.toFixed(10))} ${symbol}`
               : "Loading"}
           </Skeleton>
         </Td>
       </Tr>
 
-      {/* <Tr>
-        <Td>Gas fee</Td>
-        <Td isNumeric>Can't calculate in advance</Td>
-      </Tr> */}
-
       <Tr>
         <Td>Total</Td>
-        <Td isNumeric color="WindowText">
+        <Td isNumeric color="var(--chakra-colors-chakra-body-text)">
           {`${
             guildPinFeeInFloat
-              ? `${Number(guildPinFeeInFloat.toFixed(3))} `
+              ? `${Number(guildPinFeeInFloat.toFixed(5))} `
               : "0.00 "
           } ${symbol}`}{" "}
           + gas
